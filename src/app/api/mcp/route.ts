@@ -17,6 +17,7 @@ const DEFAULT_ENV: EnvironmentState = {
   trafficPhase: "GREEN",
   reactionGo: false,
   soundEnabled: false,
+  realisticFailures: true,
 };
 
 const MCP_TOOLS = [

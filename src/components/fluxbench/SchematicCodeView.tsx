@@ -5,6 +5,7 @@ import type {
   CircuitComponent,
   CircuitWire,
   EnvironmentState,
+  LiveCodeOverrides,
   SimTelemetry,
 } from "@/lib/sim/types";
 
@@ -15,6 +16,9 @@ interface SchematicCodeViewProps {
   env: EnvironmentState;
   firmwareCpp: string;
   firmwarePython: string;
+  activeLang: "cpp" | "python";
+  onChangeLang: (lang: "cpp" | "python") => void;
+  codeOverrides: LiveCodeOverrides;
   onChangeCpp: (code: string) => void;
   onChangePython: (code: string) => void;
   isSimulating: boolean;
@@ -30,6 +34,9 @@ export function SchematicCodeView({
   env,
   firmwareCpp,
   firmwarePython,
+  activeLang,
+  onChangeLang,
+  codeOverrides,
   onChangeCpp,
   onChangePython,
   isSimulating,
@@ -37,11 +44,12 @@ export function SchematicCodeView({
   onStepSim,
   simClockSec,
 }: SchematicCodeViewProps) {
-  const [lang, setLang] = useState<"cpp" | "python">("cpp");
+  const [editMode, setEditMode] = useState(true);
   const [breakpointLine, setBreakpointLine] = useState<number>(8);
   const [activeLine, setActiveLine] = useState<number>(8);
   const [highlightedPin, setHighlightedPin] = useState<string>("GPIO4");
   const plotterRef = useRef<HTMLCanvasElement | null>(null);
+  const lang = activeLang;
 
   const compMap = useMemo(
     () => new Map(components.map((c) => [c.id, c])),
@@ -226,9 +234,11 @@ export function SchematicCodeView({
 
                   {(c.kind === "vsource" ||
                     c.kind === "battery_aa" ||
+                    c.kind === "battery_4aa" ||
                     c.kind === "battery_coin" ||
                     c.kind === "battery_lipo" ||
-                    c.kind === "battery_9v") && (
+                    c.kind === "battery_9v" ||
+                    c.kind === "solar_panel") && (
                     <g>
                       <rect x="-18" y="-16" width="36" height="32" fill="#0b0e14" />
                       <line x1="-22" y1="0" x2="-6" y2="0" stroke="#38bdf8" strokeWidth="1.8" />
@@ -239,11 +249,34 @@ export function SchematicCodeView({
                     </g>
                   )}
 
-                  {c.kind === "diode" && (
+                  {(c.kind === "diode" || c.kind === "zener") && (
                     <g>
                       <rect x="-18" y="-12" width="36" height="24" fill="#0b0e14" />
-                      <polygon points="-10,-9 -10,9 10,0" fill="none" stroke="#38bdf8" strokeWidth="1.8" />
+                      <polygon points="-10,-9 -10,9 10,0" fill="none" stroke={c.kind === "zener" ? "#f97316" : "#38bdf8"} strokeWidth="1.8" />
                       <line x1="10" y1="-9" x2="10" y2="9" stroke="#e2e8f0" strokeWidth="2.2" />
+                      {c.kind === "zener" && (
+                        <>
+                          <line x1="6" y1="-11" x2="10" y2="-9" stroke="#e2e8f0" strokeWidth="2" />
+                          <line x1="10" y1="9" x2="14" y2="11" stroke="#e2e8f0" strokeWidth="2" />
+                        </>
+                      )}
+                    </g>
+                  )}
+
+                  {c.kind === "fuse" && (
+                    <g>
+                      <rect x="-22" y="-10" width="44" height="20" fill="#0b0e14" />
+                      <rect x="-16" y="-7" width="32" height="14" rx="3" fill="none" stroke={st?.fuseTripped ? "#ef4444" : "#f59e0b"} strokeWidth="1.6" />
+                      <path d="M -22 0 Q -8 -7, 0 0 Q 8 7, 22 0" fill="none" stroke={st?.fuseTripped ? "#ef4444" : "#38bdf8"} strokeWidth="1.8" />
+                    </g>
+                  )}
+
+                  {(c.kind === "logic_and" || c.kind === "logic_or" || c.kind === "logic_not" || c.kind === "logic_xor") && (
+                    <g>
+                      <rect x="-20" y="-14" width="40" height="28" rx="6" fill="#111827" stroke="#10b981" strokeWidth="1.8" />
+                      <text x="0" y="4" textAnchor="middle" fill="#34d399" fontSize="9.5" fontWeight="800" fontFamily="monospace">
+                        {c.kind.replace("logic_", "").toUpperCase()}
+                      </text>
                     </g>
                   )}
 
@@ -291,10 +324,18 @@ export function SchematicCodeView({
                     "mosfet",
                     "vsource",
                     "battery_aa",
+                    "battery_4aa",
                     "battery_coin",
                     "battery_lipo",
                     "battery_9v",
+                    "solar_panel",
                     "diode",
+                    "zener",
+                    "fuse",
+                    "logic_and",
+                    "logic_or",
+                    "logic_not",
+                    "logic_xor",
                     "switch",
                     "opamp",
                     "ground",
@@ -339,7 +380,7 @@ export function SchematicCodeView({
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="inline-flex rounded-lg bg-[#0d1017] border border-[#262c3a] p-0.5 font-mono">
               <button
-                onClick={() => setLang("cpp")}
+                onClick={() => onChangeLang("cpp")}
                 className={`px-2.5 py-1 rounded-md cursor-pointer ${
                   lang === "cpp" ? "bg-cyan-500/20 text-cyan-300 font-semibold" : "text-slate-400"
                 }`}
@@ -347,7 +388,7 @@ export function SchematicCodeView({
                 firmware.ino (C++)
               </button>
               <button
-                onClick={() => setLang("python")}
+                onClick={() => onChangeLang("python")}
                 className={`px-2.5 py-1 rounded-md cursor-pointer ${
                   lang === "python" ? "bg-cyan-500/20 text-cyan-300 font-semibold" : "text-slate-400"
                 }`}
@@ -381,43 +422,69 @@ export function SchematicCodeView({
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#0a0d13] border border-[#232938] p-2.5 font-mono text-xs overflow-x-auto space-y-0.5">
-            {codeLines.map((line, i) => {
-              const ln = i + 1;
-              const hasBp = breakpointLine === ln;
-              const isCur = !isSimulating && activeLine === ln;
-              return (
-                <div
-                  key={ln}
-                  onClick={() => {
-                    setBreakpointLine(ln);
-                    setActiveLine(ln);
-                  }}
-                  className={`flex items-center gap-2 px-1.5 py-0.5 rounded cursor-pointer ${
-                    isCur ? "bg-amber-500/20 border-l-2 border-amber-400" : "hover:bg-slate-800/40"
-                  }`}
-                >
-                  <span className="w-3 text-center select-none">
-                    {hasBp ? <span className="inline-block w-2.5 h-2.5 rounded-full bg-rose-500" /> : ""}
-                  </span>
-                  <span className="w-5 text-right text-slate-500 select-none">{ln}</span>
-                  <span className="text-slate-200 whitespace-pre">{line || " "}</span>
-                </div>
-              );
-            })}
+          {/* Live Firmware Execution Status Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+            <span
+              className={`px-2.5 py-1 rounded-lg border ${
+                codeOverrides.errors.length > 0
+                  ? "bg-rose-500/15 border-rose-500/40 text-rose-300"
+                  : "bg-emerald-500/12 border-emerald-500/35 text-emerald-300"
+              }`}
+            >
+              ⚡ {codeOverrides.parsedSummary}
+            </span>
+            <button
+              onClick={() => setEditMode((m) => !m)}
+              className="px-2.5 py-1 rounded-lg bg-[#1b2232] hover:bg-[#253048] border border-[#2f3b54] text-cyan-300 cursor-pointer"
+            >
+              {editMode ? "View Breakpoints" : "Edit Live Code"}
+            </button>
           </div>
 
-          <details className="text-xs text-slate-400">
-            <summary className="cursor-pointer hover:text-cyan-300">Edit Firmware Source</summary>
-            <textarea
-              value={codeText}
-              onChange={(e) =>
-                lang === "cpp" ? onChangeCpp(e.target.value) : onChangePython(e.target.value)
-              }
-              rows={5}
-              className="mt-2 w-full rounded-xl bg-[#0a0d13] border border-[#262c3a] p-2.5 font-mono text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
-            />
-          </details>
+          {editMode ? (
+            <div className="space-y-1.5">
+              <textarea
+                value={codeText}
+                onChange={(e) =>
+                  lang === "cpp" ? onChangeCpp(e.target.value) : onChangePython(e.target.value)
+                }
+                rows={10}
+                spellCheck={false}
+                className="w-full rounded-xl bg-[#0a0d13] border border-cyan-500/35 p-3 font-mono text-xs text-slate-100 leading-relaxed focus:outline-none focus:border-cyan-400"
+              />
+              <div className="text-[10px] font-mono text-slate-400">
+                Live Interpreter: try changing <code className="text-cyan-300">analogWrite(pin, 200)</code>,{" "}
+                <code className="text-cyan-300">delay(400)</code>, <code className="text-cyan-300">tone(8, 880)</code>, or{" "}
+                <code className="text-cyan-300">lcd.print(&quot;HELLO!&quot;)</code> — circuit updates live!
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl bg-[#0a0d13] border border-[#232938] p-2.5 font-mono text-xs overflow-x-auto space-y-0.5">
+              {codeLines.map((line, i) => {
+                const ln = i + 1;
+                const hasBp = breakpointLine === ln;
+                const isCur = !isSimulating && activeLine === ln;
+                return (
+                  <div
+                    key={ln}
+                    onClick={() => {
+                      setBreakpointLine(ln);
+                      setActiveLine(ln);
+                    }}
+                    className={`flex items-center gap-2 px-1.5 py-0.5 rounded cursor-pointer ${
+                      isCur ? "bg-amber-500/20 border-l-2 border-amber-400" : "hover:bg-slate-800/40"
+                    }`}
+                  >
+                    <span className="w-3 text-center select-none">
+                      {hasBp ? <span className="inline-block w-2.5 h-2.5 rounded-full bg-rose-500" /> : ""}
+                    </span>
+                    <span className="w-5 text-right text-slate-500 select-none">{ln}</span>
+                    <span className="text-slate-200 whitespace-pre">{line || " "}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Live MCU Pin State Inspector + Real Scrolling Serial Plotter */}

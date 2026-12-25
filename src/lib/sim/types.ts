@@ -9,29 +9,48 @@ export type AppMode =
 export type ComponentKind =
   | "vsource"
   | "battery_aa"
+  | "battery_4aa"
   | "battery_coin"
   | "battery_lipo"
   | "battery_9v"
+  | "solar_panel"
+  | "fuse"
   | "resistor"
   | "capacitor"
   | "inductor"
   | "led"
   | "rgb_led"
+  | "neopixel"
   | "diode"
+  | "zener"
   | "mosfet"
   | "bjt"
   | "opamp"
+  | "ic_555"
+  | "ic_l293d"
+  | "reg_7805"
+  | "logic_and"
+  | "logic_or"
+  | "logic_not"
+  | "logic_xor"
   | "potentiometer"
   | "switch"
   | "button"
+  | "relay"
   | "mcu"
   | "rpi_pico"
   | "arduino_uno"
   | "ldr"
   | "temp_sensor"
   | "ultrasonic"
+  | "pir_sensor"
+  | "joystick"
+  | "sound_sensor"
+  | "keypad"
   | "buzzer"
   | "oled"
+  | "lcd_16x2"
+  | "led_matrix"
   | "seven_seg"
   | "motor"
   | "servo"
@@ -46,6 +65,7 @@ export interface CircuitComponent {
   y: number;
   schX: number;
   schY: number;
+  rotation?: 0 | 90 | 180 | 270;
   value: number;
   unit: string;
   pins: string[];
@@ -64,8 +84,16 @@ export interface CircuitComponent {
     capacityMah?: number;
     noteHz?: number;
     pressed?: boolean;
-    closed?: boolean; // For slide switch
-    distanceCm?: number; // For ultrasonic sensor
+    closed?: boolean;
+    distanceCm?: number;
+    motionDetected?: boolean;
+    soundClap?: boolean;
+    fuseBlown?: boolean;
+    joystickX?: number; // -100..100
+    joystickY?: number; // -100..100
+    lastKey?: string;
+    lcdText?: string;
+    matrixPattern?: "smile" | "heart" | "wave";
   };
   highlightedByAi?: boolean;
   optionalDropZone?: boolean;
@@ -80,6 +108,7 @@ export interface CircuitWire {
   toPin: string;
   color: string;
   netName?: string;
+  waypoints?: { x: number; y: number }[];
   highlightedByAi?: boolean;
 }
 
@@ -96,6 +125,17 @@ export interface EnvironmentState {
   trafficPhase: "GREEN" | "YELLOW" | "RED";
   reactionGo: boolean;
   soundEnabled: boolean;
+  realisticFailures: boolean;
+}
+
+export interface LiveCodeOverrides {
+  pwmDutyOverride?: number;
+  toneHzOverride?: number;
+  delayMsOverride?: number;
+  d8Override?: boolean | null;
+  lcdLineOverride?: string;
+  parsedSummary: string;
+  errors: string[];
 }
 
 export interface ComponentTelemetry {
@@ -107,6 +147,9 @@ export interface ComponentTelemetry {
   tempC: number;
   thermalRatio: number;
   soaWarning: boolean;
+  smoking?: boolean;
+  fuseTripped?: boolean;
+  relayEnergized?: boolean;
   litIntensity: number;
   stateLabel: string;
   servoAngleDeg?: number;
@@ -127,6 +170,8 @@ export interface BodePoint {
 
 export interface SimTelemetry {
   nodeVoltages: Record<string, number>;
+  stripVoltages: Record<string, number>;
+  stripNetIds: Record<string, string>;
   componentStats: Record<string, ComponentTelemetry>;
   wireCurrents: Record<string, { currentA: number; direction: 1 | -1 }>;
   totalCurrentA: number;

@@ -31,7 +31,7 @@ interface BreadboardCanvasProps {
   onSelectWire?: (id: string | null) => void;
   onMoveComponent?: (id: string, x: number, y: number) => void;
   onPlaceDropZone?: (id: string) => void;
-  onConnectPins?: (from: PinRef, to: PinRef) => void;
+  onConnectPins?: (from: PinRef, to: PinRef, waypoints?: { x: number; y: number }[]) => void;
   onToggleInteractive?: (id: string) => void;
   isSimulating: boolean;
   showCurrentFlow: boolean;
@@ -40,7 +40,11 @@ interface BreadboardCanvasProps {
   showProbes: boolean;
   kidsTheme?: boolean;
   wireMode?: boolean;
+  orthogonalWires?: boolean;
   activeWireColor?: string;
+  lcdTextOverride?: string;
+  probes?: { red: { x: number; y: number }; black: { x: number; y: number } } | null;
+  onMoveProbe?: (which: "red" | "black", x: number, y: number) => void;
 }
 
 function getResistorBands(ohms: number): [string, string, string] {
@@ -71,13 +75,18 @@ function getProbeOffsetY(comp: CircuitComponent): number {
     case "arduino_uno":
       return -78;
     case "battery_9v":
+    case "battery_4aa":
       return -64;
     case "battery_lipo":
       return -60;
     case "moisture":
       return -54;
     case "vsource":
+    case "solar_panel":
     case "oled":
+    case "lcd_16x2":
+    case "led_matrix":
+    case "keypad":
     case "seven_seg":
       return -44;
     default:
@@ -116,7 +125,11 @@ export function BreadboardCanvas({
   showProbes,
   kidsTheme = false,
   wireMode = false,
+  orthogonalWires = false,
   activeWireColor = "#22d3ee",
+  lcdTextOverride,
+  probes = null,
+  onMoveProbe,
 }: BreadboardCanvasProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -126,7 +139,9 @@ export function BreadboardCanvas({
     offsetX: number;
     offsetY: number;
   } | null>(null);
+  const [draggingProbe, setDraggingProbe] = useState<"red" | "black" | null>(null);
   const [wireStart, setWireStart] = useState<PinRef | null>(null);
+  const [wireWaypoints, setWireWaypoints] = useState<{ x: number; y: number }[]>([]);
   const [mouseSvg, setMouseSvg] = useState<{ x: number; y: number } | null>(null);
   const [hoveredPin, setHoveredPin] = useState<string | null>(null);
   const [hoveredStrip, setHoveredStrip] = useState<string | null>(null);
@@ -151,6 +166,14 @@ export function BreadboardCanvas({
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const pos = toSvgCoords(e.clientX, e.clientY);
     if (wireStart) setMouseSvg(pos);
+    if (draggingProbe && onMoveProbe) {
+      onMoveProbe(
+        draggingProbe,
+        Math.max(20, Math.min(800, pos.x)),
+        Math.max(20, Math.min(385, pos.y))
+      );
+      return;
+    }
     if (dragging && onMoveComponent) {
       const comp = compMap.get(dragging.id);
       let nx = pos.x - dragging.offsetX;
@@ -169,6 +192,7 @@ export function BreadboardCanvas({
 
   const handlePointerUp = () => {
     if (dragging) setDragging(null);
+    if (draggingProbe) setDraggingProbe(null);
   };
 
   const resolvePinPos = (compId: string, pin: string): { x: number; y: number } | null => {
@@ -184,16 +208,37 @@ export function BreadboardCanvas({
     if (!onConnectPins) return;
     if (!wireStart) {
       setWireStart({ compId, pin });
+      setWireWaypoints([]);
       const pt = resolvePinPos(compId, pin);
       if (pt) setMouseSvg(pt);
       return;
     }
     if (wireStart.compId === compId && wireStart.pin === pin) {
       setWireStart(null);
+      setWireWaypoints([]);
       return;
     }
-    onConnectPins(wireStart, { compId, pin });
+    onConnectPins(wireStart, { compId, pin }, wireWaypoints.length > 0 ? wireWaypoints : undefined);
     setWireStart(null);
+    setWireWaypoints([]);
+  };
+
+  const buildWirePath = (
+    p1: { x: number; y: number },
+    p2: { x: number; y: number },
+    waypoints?: { x: number; y: number }[]
+  ): string => {
+    if (waypoints && waypoints.length > 0) {
+      const pts = [p1, ...waypoints, p2];
+      return pts.map((pt, i) => `${i === 0 ? "M" : "L"} ${pt.x} ${pt.y}`).join(" ");
+    }
+    if (orthogonalWires) {
+      const midX = Math.round(((p1.x + p2.x) / 2) / 10) * 10;
+      return `M ${p1.x} ${p1.y} L ${midX} ${p1.y} L ${midX} ${p2.y} L ${p2.x} ${p2.y}`;
+    }
+    const midX = (p1.x + p2.x) / 2;
+    const curveLift = Math.abs(p2.x - p1.x) > 120 ? -34 : -16;
+    return `M ${p1.x} ${p1.y} Q ${midX} ${(p1.y + p2.y) / 2 + curveLift}, ${p2.x} ${p2.y}`;
   };
 
   const hottestComponent = useMemo(() => {
@@ -302,10 +347,10 @@ export function BreadboardCanvas({
               wireStart.compId === "__breadboard__"
                 ? `Breadboard ${wireStart.pin.split("@")[0]}`
                 : `${wireStart.compId}:${wireStart.pin}`
-            } — click destination pin or breadboard hole (Esc to cancel)`
+            } — click canvas to add 90° bend • click destination pin • right-click cancels`
           : wireMode
-          ? "Wire Tool: Click any component pin OR breadboard hole/rail to draw a wire"
-          : "Drag parts • Click any pin OR breadboard hole/rail to wire • Double-click switches to flip"}
+          ? "Wire Tool: Click any pin OR breadboard hole/rail to start • click canvas to bend wire"
+          : "Drag parts • Press R to rotate • Click any pin/hole to wire • Double-click switches/fuses"}
       </div>
 
       {/* Thermal Scale Legend */}
@@ -331,10 +376,23 @@ export function BreadboardCanvas({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
-        onClick={() => {
+        onClick={(e) => {
+          if (wireStart) {
+            const pos = toSvgCoords(e.clientX, e.clientY);
+            const sx = snapGrid ? Math.round(pos.x / 10) * 10 : pos.x;
+            const sy = snapGrid ? Math.round(pos.y / 10) * 10 : pos.y;
+            setWireWaypoints((prev) => [...prev, { x: sx, y: sy }]);
+            return;
+          }
           onSelectComponent(null);
           onSelectWire?.(null);
-          if (wireStart) setWireStart(null);
+        }}
+        onContextMenu={(e) => {
+          if (wireStart) {
+            e.preventDefault();
+            setWireStart(null);
+            setWireWaypoints([]);
+          }
         }}
       >
         <defs>
@@ -385,6 +443,14 @@ export function BreadboardCanvas({
               transform-origin: 0px 0px;
               animation: spinMotor 0.7s linear infinite;
             }
+            @keyframes smokeRise {
+              0% { transform: translate(0px, 0px) scale(0.6); opacity: 0.85; }
+              50% { transform: translate(-4px, -16px) scale(1.1); opacity: 0.55; }
+              100% { transform: translate(5px, -34px) scale(1.6); opacity: 0; }
+            }
+            .smoke-puff-1 { animation: smokeRise 1.6s ease-out infinite; }
+            .smoke-puff-2 { animation: smokeRise 1.6s ease-out 0.5s infinite; }
+            .smoke-puff-3 { animation: smokeRise 1.6s ease-out 1.05s infinite; }
           `}</style>
         </defs>
 
@@ -622,7 +688,13 @@ export function BreadboardCanvas({
               }}
               onDoubleClick={(e) => {
                 e.stopPropagation();
-                if (c.kind === "switch" || c.kind === "button") {
+                if (
+                  c.kind === "switch" ||
+                  c.kind === "button" ||
+                  c.kind === "fuse" ||
+                  c.kind === "pir_sensor" ||
+                  c.kind === "sound_sensor"
+                ) {
                   onToggleInteractive?.(c.id);
                 }
               }}
@@ -644,6 +716,8 @@ export function BreadboardCanvas({
                 <rect x="-48" y="-42" width="96" height="82" rx="14" fill="none" stroke="#22d3ee" strokeWidth="2.5" />
               )}
 
+              {/* Rotatable Component Body Group (Pins, Labels, Probes stay upright & aligned) */}
+              <g transform={c.rotation ? `rotate(${c.rotation})` : undefined}>
               {/* === BATTERIES & POWER (WITH CLEAR EXTERNAL LEADS & POLARITY) === */}
               {c.kind === "battery_aa" && (
                 <g>
@@ -818,10 +892,10 @@ export function BreadboardCanvas({
 
               {c.kind === "opamp" && (
                 <g>
-                  <line x1="-32" y1="-10" x2="-26" y2="-10" stroke="#cbd5e1" strokeWidth="2.5" />
-                  <line x1="-32" y1="10" x2="-26" y2="10" stroke="#cbd5e1" strokeWidth="2.5" />
-                  <line x1="26" y1="0" x2="32" y2="0" stroke="#cbd5e1" strokeWidth="2.5" />
-                  <rect x="-26" y="-18" width="52" height="36" rx="4" fill="#18181b" stroke="#475569" strokeWidth="1.8" />
+                  <line x1="-20" y1="14" x2="-20" y2="24" stroke="#cbd5e1" strokeWidth="2.5" />
+                  <line x1="0" y1="14" x2="0" y2="24" stroke="#cbd5e1" strokeWidth="2.5" />
+                  <line x1="20" y1="14" x2="20" y2="24" stroke="#22d3ee" strokeWidth="2.5" />
+                  <rect x="-26" y="-18" width="52" height="34" rx="4" fill="#18181b" stroke="#475569" strokeWidth="1.8" />
                   <path d="M -26 -5 A 5 5 0 0 1 -26 5" fill="none" stroke="#94a3b8" strokeWidth="1.5" />
                   <text x="0" y="3" textAnchor="middle" fill="#e2e8f0" fontSize="8.5" fontFamily="monospace">LM358</text>
                 </g>
@@ -1042,6 +1116,315 @@ export function BreadboardCanvas({
                 </g>
               )}
 
+              {/* === NEW v2.0 COMPONENTS (18 PARTS) === */}
+              {c.kind === "battery_4aa" && (
+                <g>
+                  <path d="M -10 -28 C -10 -36, -18 -34, -18 -42" fill="none" stroke="#ef4444" strokeWidth="3.5" strokeLinecap="round" />
+                  <path d="M 10 -28 C 10 -36, 18 -34, 18 -42" fill="none" stroke="#3b82f6" strokeWidth="3.5" strokeLinecap="round" />
+                  <rect x="-28" y="-26" width="56" height="54" rx="6" fill="#18181b" stroke="#52525b" strokeWidth="1.8" />
+                  {[-18, -6, 6, 18].map((bx) => (
+                    <g key={bx}>
+                      <rect x={bx - 4.5} y="-20" width="9" height="42" rx="2" fill="#27272a" stroke="#71717a" strokeWidth="0.9" />
+                      <rect x={bx - 4.5} y="-20" width="9" height="11" rx="1.5" fill="#d97706" />
+                    </g>
+                  ))}
+                  <rect x="-24" y="2" width="48" height="15" rx="3" fill="#0f172a" fillOpacity="0.85" />
+                  <text x="0" y="12.5" textAnchor="middle" fill="#fef08a" fontSize="9.5" fontWeight="800" fontFamily="monospace">
+                    {c.value.toFixed(1)}V 4×AA
+                  </text>
+                </g>
+              )}
+
+              {c.kind === "solar_panel" && (
+                <g>
+                  <line x1="-44" y1="0" x2="-34" y2="0" stroke="#ef4444" strokeWidth="3.5" />
+                  <line x1="34" y1="0" x2="44" y2="0" stroke="#3b82f6" strokeWidth="3.5" />
+                  <rect x="-34" y="-24" width="68" height="48" rx="6" fill="#1e3a8a" stroke="#93c5fd" strokeWidth="2" />
+                  <line x1="-12" y1="-24" x2="-12" y2="24" stroke="#60a5fa" strokeWidth="1" opacity="0.65" />
+                  <line x1="12" y1="-24" x2="12" y2="24" stroke="#60a5fa" strokeWidth="1" opacity="0.65" />
+                  <line x1="-34" y1="-8" x2="34" y2="-8" stroke="#60a5fa" strokeWidth="1" opacity="0.65" />
+                  <line x1="-34" y1="8" x2="34" y2="8" stroke="#60a5fa" strokeWidth="1" opacity="0.65" />
+                  <text x="0" y="-1" textAnchor="middle" fill="#fef08a" fontSize="9.5" fontWeight="800" fontFamily="monospace">
+                    SOLAR
+                  </text>
+                  <text x="0" y="12" textAnchor="middle" fill="#bae6fd" fontSize="8" fontFamily="monospace">
+                    {Math.round(env.lightLux)} lx
+                  </text>
+                </g>
+              )}
+
+              {c.kind === "fuse" &&
+                (() => {
+                  const blown = Boolean(c.params?.fuseBlown || st?.fuseTripped);
+                  return (
+                    <g>
+                      <line x1="-30" y1="0" x2="30" y2="0" stroke="#94a3b8" strokeWidth="2.8" />
+                      <rect x="-22" y="-9" width="44" height="18" rx="5" fill={blown ? "#450a0a" : "#cbd5e1"} fillOpacity={blown ? 0.6 : 0.25} stroke={blown ? "#ef4444" : "#94a3b8"} strokeWidth="1.6" />
+                      <rect x="-22" y="-9" width="9" height="18" rx="2" fill="#cbd5e1" />
+                      <rect x="13" y="-9" width="9" height="18" rx="2" fill="#cbd5e1" />
+                      {blown ? (
+                        <g>
+                          <line x1="-13" y1="0" x2="-4" y2="-4" stroke="#ef4444" strokeWidth="2" />
+                          <line x1="4" y1="4" x2="13" y2="0" stroke="#ef4444" strokeWidth="2" />
+                          <text x="0" y="3" textAnchor="middle" fill="#fca5a5" fontSize="7.5" fontWeight="800">BLOWN</text>
+                        </g>
+                      ) : (
+                        <path d="M -13 0 Q -6 -4, 0 0 Q 6 4, 13 0" fill="none" stroke="#f59e0b" strokeWidth="2.2" />
+                      )}
+                    </g>
+                  );
+                })()}
+
+              {c.kind === "zener" && (
+                <g>
+                  <line x1="-30" y1="0" x2="30" y2="0" stroke="#94a3b8" strokeWidth="2.5" />
+                  <rect x="-16" y="-8" width="32" height="16" rx="4" fill="#ea580c" stroke="#fed7aa" strokeWidth="1.3" />
+                  <rect x="6" y="-8" width="4" height="16" fill="#0f172a" />
+                  <text x="-3" y="3" textAnchor="middle" fill="#fff7ed" fontSize="7.5" fontWeight="800" fontFamily="monospace">
+                    {c.value.toFixed(1)}V
+                  </text>
+                </g>
+              )}
+
+              {c.kind === "ic_555" && (
+                <g>
+                  <line x1="-20" y1="14" x2="-20" y2="24" stroke="#ef4444" strokeWidth="2.5" />
+                  <line x1="0" y1="14" x2="0" y2="24" stroke="#3b82f6" strokeWidth="2.5" />
+                  <line x1="20" y1="14" x2="20" y2="24" stroke="#22d3ee" strokeWidth="2.5" />
+                  <rect x="-26" y="-18" width="52" height="34" rx="4" fill="#18181b" stroke="#38bdf8" strokeWidth="1.8" />
+                  <circle cx="-18" cy="-10" r="2.2" fill="#94a3b8" />
+                  <text x="0" y="0" textAnchor="middle" fill="#38bdf8" fontSize="9.5" fontWeight="800" fontFamily="monospace">NE555</text>
+                  <circle cx="0" cy="9" r="3" fill={isSimulating && (st?.litIntensity ?? 0) > 0.4 ? "#22d3ee" : "#334155"} />
+                </g>
+              )}
+
+              {c.kind === "ic_l293d" && (
+                <g>
+                  <line x1="-30" y1="16" x2="-30" y2="24" stroke="#ef4444" strokeWidth="2.5" />
+                  <line x1="-10" y1="16" x2="-10" y2="24" stroke="#3b82f6" strokeWidth="2.5" />
+                  <line x1="10" y1="16" x2="10" y2="24" stroke="#f59e0b" strokeWidth="2.5" />
+                  <line x1="30" y1="16" x2="30" y2="24" stroke="#10b981" strokeWidth="2.5" />
+                  <rect x="-34" y="-20" width="68" height="38" rx="4" fill="#18181b" stroke="#8b5cf6" strokeWidth="1.8" />
+                  <text x="0" y="-1" textAnchor="middle" fill="#c4b5fd" fontSize="9" fontWeight="800" fontFamily="monospace">L293D</text>
+                  <text x="0" y="10" textAnchor="middle" fill="#94a3b8" fontSize="7" fontFamily="monospace">H-BRIDGE</text>
+                </g>
+              )}
+
+              {c.kind === "reg_7805" && (
+                <g>
+                  <rect x="-18" y="-28" width="36" height="14" rx="2" fill="#94a3b8" stroke="#64748b" />
+                  <circle cx="0" cy="-21" r="4" fill="#1e293b" />
+                  <rect x="-18" y="-14" width="36" height="28" rx="3" fill="#0f172a" stroke="#22d3ee" strokeWidth="1.8" />
+                  <text x="0" y="3" textAnchor="middle" fill="#67e8f9" fontSize="8.5" fontWeight="800" fontFamily="monospace">7805</text>
+                  <line x1="-20" y1="14" x2="-20" y2="32" stroke="#cbd5e1" strokeWidth="2.5" />
+                  <line x1="0" y1="14" x2="0" y2="32" stroke="#cbd5e1" strokeWidth="2.5" />
+                  <line x1="20" y1="14" x2="20" y2="32" stroke="#cbd5e1" strokeWidth="2.5" />
+                </g>
+              )}
+
+              {(c.kind === "logic_and" || c.kind === "logic_or" || c.kind === "logic_not" || c.kind === "logic_xor") && (
+                <g>
+                  <line x1="-20" y1="14" x2="-20" y2="24" stroke="#cbd5e1" strokeWidth="2.5" />
+                  {c.kind !== "logic_not" && <line x1="0" y1="14" x2="0" y2="24" stroke="#cbd5e1" strokeWidth="2.5" />}
+                  <line x1="20" y1="14" x2="20" y2="24" stroke={st && st.litIntensity > 0.5 ? "#10b981" : "#64748b"} strokeWidth="2.5" />
+                  <rect x="-26" y="-16" width="52" height="32" rx="6" fill="#0f172a" stroke={st && st.litIntensity > 0.5 ? "#10b981" : "#475569"} strokeWidth="2" />
+                  <text x="0" y="3" textAnchor="middle" fill={st && st.litIntensity > 0.5 ? "#34d399" : "#94a3b8"} fontSize="9.5" fontWeight="800" fontFamily="monospace">
+                    {c.kind === "logic_and" ? "AND" : c.kind === "logic_or" ? "OR" : c.kind === "logic_not" ? "NOT" : "XOR"}
+                  </text>
+                </g>
+              )}
+
+              {c.kind === "neopixel" && (
+                <g>
+                  <line x1="-20" y1="22" x2="-20" y2="32" stroke="#ef4444" strokeWidth="2.5" />
+                  <line x1="0" y1="22" x2="0" y2="32" stroke="#f59e0b" strokeWidth="2.5" />
+                  <line x1="20" y1="22" x2="20" y2="32" stroke="#3b82f6" strokeWidth="2.5" />
+                  <circle cx="0" cy="0" r="24" fill="#0f172a" stroke="#64748b" strokeWidth="2" />
+                  <circle cx="0" cy="0" r="10" fill="#1e293b" />
+                  {["#f43f5e", "#f59e0b", "#eab308", "#10b981", "#22d3ee", "#3b82f6", "#8b5cf6", "#ec4899"].map((col, idx) => {
+                    const phaseIdx = isSimulating && (st?.litIntensity ?? 0) > 0.1 ? (idx + Math.floor(Date.now() / 160)) % 8 : idx;
+                    const palette = ["#f43f5e", "#f59e0b", "#eab308", "#10b981", "#22d3ee", "#3b82f6", "#8b5cf6", "#ec4899"];
+                    const ang = (idx / 8) * Math.PI * 2;
+                    const active = isSimulating && (st?.litIntensity ?? 0) > 0.1;
+                    return (
+                      <circle
+                        key={col}
+                        cx={Math.cos(ang) * 17}
+                        cy={Math.sin(ang) * 17}
+                        r="3.8"
+                        fill={active ? palette[phaseIdx] : "#334155"}
+                        filter={active ? "url(#glowCyan)" : undefined}
+                      />
+                    );
+                  })}
+                </g>
+              )}
+
+              {c.kind === "lcd_16x2" &&
+                (() => {
+                  const lit = isSimulating && (st?.litIntensity ?? 0) > 0.2;
+                  const line1 = (lcdTextOverride || c.params?.lcdText || "FLUXBENCH 16x2").slice(0, 14);
+                  const line2 = `${telemetry.supplyVoltageV.toFixed(1)}V  ${Math.round(telemetry.totalCurrentA * 1000)}mA`;
+                  return (
+                    <g>
+                      <line x1="-20" y1="22" x2="-20" y2="30" stroke="#ef4444" strokeWidth="2.5" />
+                      <line x1="0" y1="22" x2="0" y2="30" stroke="#3b82f6" strokeWidth="2.5" />
+                      <line x1="20" y1="22" x2="20" y2="30" stroke="#22d3ee" strokeWidth="2.5" />
+                      <rect x="-44" y="-22" width="88" height="44" rx="5" fill="#166534" stroke="#4ade80" strokeWidth="1.8" />
+                      <rect x="-38" y="-15" width="76" height="30" rx="3" fill={lit ? "#a3e635" : "#365314"} stroke="#14532d" strokeWidth="1.2" />
+                      <text x="0" y="-2" textAnchor="middle" fill={lit ? "#052e16" : "#4d7c0f"} fontSize="7.5" fontWeight="800" fontFamily="monospace">
+                        {line1}
+                      </text>
+                      <text x="0" y="9" textAnchor="middle" fill={lit ? "#14532d" : "#4d7c0f"} fontSize="7" fontWeight="700" fontFamily="monospace">
+                        {lit ? line2 : "LCD STANDBY"}
+                      </text>
+                    </g>
+                  );
+                })()}
+
+              {c.kind === "led_matrix" &&
+                (() => {
+                  const lit = isSimulating && (st?.litIntensity ?? 0) > 0.2;
+                  const pat = c.params?.matrixPattern ?? "smile";
+                  const dots = [
+                    [-12, -12], [-4, -12], [4, -12], [12, -12],
+                    [-12, -4],  [-4, -4],  [4, -4],  [12, -4],
+                    [-12, 4],   [-4, 4],   [4, 4],   [12, 4],
+                    [-12, 12],  [-4, 12],  [4, 12],  [12, 12],
+                  ];
+                  const activeIdx =
+                    pat === "heart"
+                      ? new Set([1, 2, 4, 5, 6, 7, 9, 10, 13, 14])
+                      : pat === "wave"
+                      ? new Set([0, 5, 10, 7, 8, 13, 14, 11])
+                      : new Set([1, 2, 8, 11, 13, 14]);
+                  return (
+                    <g>
+                      <line x1="-20" y1="22" x2="-20" y2="32" stroke="#ef4444" strokeWidth="2.5" />
+                      <line x1="0" y1="22" x2="0" y2="32" stroke="#f59e0b" strokeWidth="2.5" />
+                      <line x1="20" y1="22" x2="20" y2="32" stroke="#3b82f6" strokeWidth="2.5" />
+                      <rect x="-22" y="-22" width="44" height="44" rx="5" fill="#18181b" stroke="#64748b" strokeWidth="1.8" />
+                      {dots.map(([dx, dy], i) => (
+                        <circle
+                          key={i}
+                          cx={dx}
+                          cy={dy}
+                          r="2.8"
+                          fill={lit && activeIdx.has(i) ? "#f43f5e" : "#27272a"}
+                        />
+                      ))}
+                    </g>
+                  );
+                })()}
+
+              {c.kind === "relay" &&
+                (() => {
+                  const energized = Boolean(st?.relayEnergized);
+                  return (
+                    <g>
+                      <line x1="-30" y1="16" x2="-30" y2="24" stroke="#ef4444" strokeWidth="2.5" />
+                      <line x1="-10" y1="16" x2="-10" y2="24" stroke="#3b82f6" strokeWidth="2.5" />
+                      <line x1="10" y1="16" x2="10" y2="24" stroke="#f59e0b" strokeWidth="2.5" />
+                      <line x1="30" y1="16" x2="30" y2="24" stroke="#10b981" strokeWidth="2.5" />
+                      <rect x="-34" y="-20" width="68" height="38" rx="5" fill="#0284c7" stroke={energized ? "#fef08a" : "#7dd3fc"} strokeWidth="2" />
+                      <text x="0" y="-6" textAnchor="middle" fill="#e0f2fe" fontSize="8" fontWeight="800" fontFamily="monospace">
+                        5V RELAY
+                      </text>
+                      <circle cx="-12" cy="7" r="2.5" fill="#fef08a" />
+                      <circle cx="12" cy="7" r="2.5" fill={energized ? "#4ade80" : "#94a3b8"} />
+                      <line x1="-12" y1="7" x2="12" y2={energized ? 7 : 0} stroke="#fef08a" strokeWidth="2.5" />
+                    </g>
+                  );
+                })()}
+
+              {c.kind === "pir_sensor" &&
+                (() => {
+                  const active = Boolean(c.params?.motionDetected);
+                  return (
+                    <g>
+                      <line x1="-20" y1="20" x2="-20" y2="32" stroke="#ef4444" strokeWidth="2.5" />
+                      <line x1="0" y1="20" x2="0" y2="32" stroke="#f59e0b" strokeWidth="2.5" />
+                      <line x1="20" y1="20" x2="20" y2="32" stroke="#3b82f6" strokeWidth="2.5" />
+                      <rect x="-24" y="-20" width="48" height="40" rx="6" fill="#0f766e" stroke={active ? "#f43f5e" : "#2dd4bf"} strokeWidth="1.8" />
+                      <circle cx="0" cy="0" r="14" fill={active ? "#fecdd3" : "#f8fafc"} stroke="#94a3b8" strokeWidth="1.8" />
+                      <circle cx="0" cy="0" r="7" fill="none" stroke={active ? "#f43f5e" : "#94a3b8"} strokeWidth="1.4" strokeDasharray="3 2" />
+                    </g>
+                  );
+                })()}
+
+              {c.kind === "joystick" &&
+                (() => {
+                  const jx = ((c.params?.joystickX ?? 0) / 100) * 8;
+                  const jy = ((c.params?.joystickY ?? 0) / 100) * 8;
+                  return (
+                    <g>
+                      <line x1="-20" y1="22" x2="-20" y2="32" stroke="#ef4444" strokeWidth="2.5" />
+                      <line x1="0" y1="22" x2="0" y2="32" stroke="#f59e0b" strokeWidth="2.5" />
+                      <line x1="20" y1="22" x2="20" y2="32" stroke="#3b82f6" strokeWidth="2.5" />
+                      <rect x="-24" y="-22" width="48" height="44" rx="6" fill="#1e293b" stroke="#64748b" strokeWidth="1.8" />
+                      <circle cx="0" cy="0" r="15" fill="#0f172a" stroke="#475569" strokeWidth="2" />
+                      <circle cx={jx} cy={jy} r="8.5" fill="#38bdf8" fillOpacity="0.85" stroke="#e0f2fe" strokeWidth="1.6" />
+                    </g>
+                  );
+                })()}
+
+              {c.kind === "sound_sensor" &&
+                (() => {
+                  const clap = Boolean(c.params?.soundClap);
+                  return (
+                    <g>
+                      <line x1="-20" y1="18" x2="-20" y2="32" stroke="#ef4444" strokeWidth="2.5" />
+                      <line x1="0" y1="18" x2="0" y2="32" stroke="#f59e0b" strokeWidth="2.5" />
+                      <line x1="20" y1="18" x2="20" y2="32" stroke="#3b82f6" strokeWidth="2.5" />
+                      <rect x="-28" y="-18" width="56" height="36" rx="6" fill="#991b1b" stroke={clap ? "#fef08a" : "#fca5a5"} strokeWidth="1.8" />
+                      <circle cx="-10" cy="0" r="11" fill="#cbd5e1" stroke="#475569" strokeWidth="2" />
+                      <circle cx="-10" cy="0" r="5.5" fill={clap ? "#f59e0b" : "#1e293b"} />
+                      <rect x="6" y="-8" width="14" height="16" rx="2" fill="#2563eb" />
+                    </g>
+                  );
+                })()}
+
+              {c.kind === "keypad" && (
+                <g>
+                  <line x1="-30" y1="22" x2="-30" y2="28" stroke="#cbd5e1" strokeWidth="2" />
+                  <line x1="-10" y1="22" x2="-10" y2="28" stroke="#cbd5e1" strokeWidth="2" />
+                  <line x1="10" y1="22" x2="10" y2="28" stroke="#cbd5e1" strokeWidth="2" />
+                  <line x1="30" y1="22" x2="30" y2="28" stroke="#cbd5e1" strokeWidth="2" />
+                  <rect x="-24" y="-26" width="48" height="48" rx="5" fill="#1e293b" stroke="#64748b" strokeWidth="1.8" />
+                  {[-14, -5, 5, 14].map((kx, i) =>
+                    [-16, -6, 4, 14].map((ky, j) => (
+                      <rect
+                        key={`${i}-${j}`}
+                        x={kx - 3.5}
+                        y={ky - 3.5}
+                        width="7"
+                        height="7"
+                        rx="1.5"
+                        fill={i === 3 ? "#dc2626" : "#3b82f6"}
+                      />
+                    ))
+                  )}
+                  {c.params?.lastKey && (
+                    <text x="0" y="-29" textAnchor="middle" fill="#67e8f9" fontSize="9" fontWeight="800" fontFamily="monospace">
+                      KEY: {c.params.lastKey}
+                    </text>
+                  )}
+                </g>
+              )}
+              </g>
+
+              {/* Animated "Magic Smoke" Visual when Overheated / Overdriven in Realistic Physics Mode */}
+              {isSimulating && st?.smoking && (
+                <g style={{ pointerEvents: "none" }}>
+                  <circle cx="-4" cy="-12" r="9" fill="#94a3b8" className="smoke-puff-1" />
+                  <circle cx="5" cy="-14" r="11" fill="#64748b" className="smoke-puff-2" />
+                  <circle cx="0" cy="-10" r="8" fill="#cbd5e1" className="smoke-puff-3" />
+                  <text x="0" y="-28" textAnchor="middle" fill="#f87171" fontSize="9" fontWeight="900">
+                    💨 SMOKE!
+                  </text>
+                </g>
+              )}
+
               {/* High-Contrast Component Label Pill (readable over both dark canvas and white breadboard!) */}
               <g transform={`translate(0, ${c.kind === "mcu" || c.kind === "rpi_pico" || c.kind === "arduino_uno" ? 74 : 36})`}>
                 <rect
@@ -1074,14 +1457,7 @@ export function BreadboardCanvas({
           const p2 = resolvePinPos(w.toComp, w.toPin);
           if (!p1 || !p2) return null;
 
-          const x1 = p1.x;
-          const y1 = p1.y;
-          const x2 = p2.x;
-          const y2 = p2.y;
-
-          const midX = (x1 + x2) / 2;
-          const curveLift = Math.abs(x2 - x1) > 120 ? -34 : -16;
-          const pathD = `M ${x1} ${y1} Q ${midX} ${(y1 + y2) / 2 + curveLift}, ${x2} ${y2}`;
+          const pathD = buildWirePath(p1, p2, w.waypoints);
 
           const wc = telemetry.wireCurrents[w.id];
           const hasFlow = isSimulating && showCurrentFlow && (wc?.currentA ?? 0) > 0.002;
@@ -1131,19 +1507,21 @@ export function BreadboardCanvas({
           );
         })}
 
-        {/* Rubber-Band Wire Preview */}
+        {/* Rubber-Band Wire Preview (Supports 90° Orthogonal & Click-to-Bend Waypoints!) */}
         {wireStartCoords && mouseSvg && (
-          <path
-            d={`M ${wireStartCoords.x} ${wireStartCoords.y} Q ${(wireStartCoords.x + mouseSvg.x) / 2} ${
-              (wireStartCoords.y + mouseSvg.y) / 2 - 20
-            }, ${mouseSvg.x} ${mouseSvg.y}`}
-            fill="none"
-            stroke={activeWireColor}
-            strokeWidth="3"
-            strokeDasharray="6 4"
-            strokeLinecap="round"
-            style={{ pointerEvents: "none" }}
-          />
+          <g style={{ pointerEvents: "none" }}>
+            <path
+              d={buildWirePath(wireStartCoords, mouseSvg, wireWaypoints)}
+              fill="none"
+              stroke={activeWireColor}
+              strokeWidth="3"
+              strokeDasharray="6 4"
+              strokeLinecap="round"
+            />
+            {wireWaypoints.map((wp, idx) => (
+              <circle key={idx} cx={wp.x} cy={wp.y} r="4" fill={activeWireColor} stroke="#ffffff" strokeWidth="1.5" />
+            ))}
+          </g>
         )}
 
         {/* LAYER 5: Always-On-Top Interactive Terminal Pads (NEVER buried behind batteries, wires, or probes!) */}
@@ -1154,9 +1532,11 @@ export function BreadboardCanvas({
             const isPowerPart =
               c.kind === "vsource" ||
               c.kind === "battery_aa" ||
+              c.kind === "battery_4aa" ||
               c.kind === "battery_coin" ||
               c.kind === "battery_lipo" ||
-              c.kind === "battery_9v";
+              c.kind === "battery_9v" ||
+              c.kind === "solar_panel";
             const isBoardPart =
               c.kind === "mcu" || c.kind === "rpi_pico" || c.kind === "arduino_uno";
 
@@ -1259,13 +1639,68 @@ export function BreadboardCanvas({
                 >
                   {showVoltages
                     ? `${st.nodeVPos.toFixed(2)} V`
-                    : ["mcu", "buzzer", "switch", "servo", "temp_sensor", "ultrasonic"].includes(c.kind)
+                    : [
+                        "mcu",
+                        "rpi_pico",
+                        "arduino_uno",
+                        "buzzer",
+                        "switch",
+                        "servo",
+                        "temp_sensor",
+                        "ultrasonic",
+                        "pir_sensor",
+                        "sound_sensor",
+                        "joystick",
+                        "relay",
+                        "fuse",
+                        "ic_555",
+                        "reg_7805",
+                        "logic_and",
+                        "logic_or",
+                        "logic_not",
+                        "logic_xor",
+                      ].includes(c.kind)
                     ? st.stateLabel
                     : `${(st.currentA * 1000).toFixed(1)} mA`}
                 </text>
               </g>
             );
           })}
+
+        {/* LAYER 7: Draggable Virtual Multimeter Probes (Red + and Black −) */}
+        {probes && (
+          <g>
+            {(
+              [
+                { key: "black" as const, pt: probes.black, body: "#1e293b", accent: "#64748b", label: "− COM" },
+                { key: "red" as const, pt: probes.red, body: "#dc2626", accent: "#fca5a5", label: "+ VΩ" },
+              ] as const
+            ).map((pr) => (
+              <g
+                key={pr.key}
+                transform={`translate(${pr.pt.x}, ${pr.pt.y})`}
+                className="cursor-grab"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  setDraggingProbe(pr.key);
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Metal Probe Needle pointing exactly at (0, 0) */}
+                <line x1="0" y1="0" x2="14" y2="-18" stroke="#e2e8f0" strokeWidth="3" strokeLinecap="round" />
+                {/* Insulated Probe Handle */}
+                <line x1="14" y1="-18" x2="36" y2="-46" stroke={pr.body} strokeWidth="9" strokeLinecap="round" />
+                <line x1="14" y1="-18" x2="36" y2="-46" stroke={pr.accent} strokeWidth="1.5" strokeLinecap="round" />
+                {/* Tip Contact Ring */}
+                <circle cx="0" cy="0" r="5" fill={pr.body} stroke="#ffffff" strokeWidth="1.8" />
+                <rect x="20" y="-60" width="38" height="15" rx="4" fill="#020617" stroke={pr.accent} strokeWidth="1" />
+                <text x="39" y="-50" textAnchor="middle" fill="#ffffff" fontSize="8" fontWeight="800" fontFamily="monospace">
+                  {pr.label}
+                </text>
+              </g>
+            ))}
+          </g>
+        )}
 
         {/* Thermal SOA Callout Card */}
         {showThermal && hottestComponent && (

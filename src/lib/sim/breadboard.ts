@@ -2,12 +2,12 @@ import type { CircuitComponent } from "./types";
 
 export const BB_ORIGIN_X = 115;
 export const BB_ORIGIN_Y = 58;
-export const BB_COL_START = 34; // relative to BB_ORIGIN_X -> first col at 149
+export const BB_COL_START = 34; // world x = 149
 export const BB_COL_STEP = 20;
 export const BB_COLS = 22;
 
-export const BB_TOP_ROWS = [58, 74, 90, 106, 122]; // relative to BB_ORIGIN_Y -> 116..180
-export const BB_BOT_ROWS = [158, 174, 190, 206, 222]; // relative to BB_ORIGIN_Y -> 216..280
+export const BB_TOP_ROWS = [58, 74, 90, 106, 122]; // world y = 116..180
+export const BB_BOT_ROWS = [158, 174, 190, 206, 222]; // world y = 216..280
 
 export const BB_RAIL_YS = {
   RAIL_TOP_POS: 22, // world y = 80
@@ -20,10 +20,14 @@ export function getBreadboardHoleCoords(pinId: string): { x: number; y: number }
   const [strip, slotStr] = pinId.split("@");
   const slot = Number(slotStr ?? 0);
 
-  if (strip === "RAIL_TOP_POS") return { x: BB_ORIGIN_X + BB_COL_START + slot * BB_COL_STEP, y: BB_ORIGIN_Y + BB_RAIL_YS.RAIL_TOP_POS };
-  if (strip === "RAIL_TOP_NEG") return { x: BB_ORIGIN_X + BB_COL_START + slot * BB_COL_STEP, y: BB_ORIGIN_Y + BB_RAIL_YS.RAIL_TOP_NEG };
-  if (strip === "RAIL_BOT_POS") return { x: BB_ORIGIN_X + BB_COL_START + slot * BB_COL_STEP, y: BB_ORIGIN_Y + BB_RAIL_YS.RAIL_BOT_POS };
-  if (strip === "RAIL_BOT_NEG") return { x: BB_ORIGIN_X + BB_COL_START + slot * BB_COL_STEP, y: BB_ORIGIN_Y + BB_RAIL_YS.RAIL_BOT_NEG };
+  if (strip === "RAIL_TOP_POS")
+    return { x: BB_ORIGIN_X + BB_COL_START + slot * BB_COL_STEP, y: BB_ORIGIN_Y + BB_RAIL_YS.RAIL_TOP_POS };
+  if (strip === "RAIL_TOP_NEG")
+    return { x: BB_ORIGIN_X + BB_COL_START + slot * BB_COL_STEP, y: BB_ORIGIN_Y + BB_RAIL_YS.RAIL_TOP_NEG };
+  if (strip === "RAIL_BOT_POS")
+    return { x: BB_ORIGIN_X + BB_COL_START + slot * BB_COL_STEP, y: BB_ORIGIN_Y + BB_RAIL_YS.RAIL_BOT_POS };
+  if (strip === "RAIL_BOT_NEG")
+    return { x: BB_ORIGIN_X + BB_COL_START + slot * BB_COL_STEP, y: BB_ORIGIN_Y + BB_RAIL_YS.RAIL_BOT_NEG };
 
   const match = strip.match(/^COL_(\d+)_(TOP|BOT)$/);
   if (match) {
@@ -36,11 +40,7 @@ export function getBreadboardHoleCoords(pinId: string): { x: number; y: number }
   return { x: BB_ORIGIN_X + BB_COL_START, y: BB_ORIGIN_Y + BB_RAIL_YS.RAIL_TOP_POS };
 }
 
-/**
- * Exact pin offsets relative to component center (c.x, c.y).
- * Multi-pin breadboard parts use 20px multiples so every pin seats cleanly on 20px columns!
- */
-export function getPinOffset(comp: CircuitComponent, pin: string): { dx: number; dy: number } {
+function getBasePinOffset(comp: CircuitComponent, pin: string): { dx: number; dy: number } {
   const idx = Math.max(0, comp.pins.indexOf(pin));
   switch (comp.kind) {
     case "mcu":
@@ -56,9 +56,12 @@ export function getPinOffset(comp: CircuitComponent, pin: string): { dx: number;
       return { dx: isLeft ? -48 : 48, dy: -46 + row * step };
     }
     case "vsource":
+    case "solar_panel":
       return { dx: idx === 0 ? -44 : 44, dy: 0 };
     case "battery_aa":
       return { dx: idx === 0 ? 44 : -44, dy: 0 };
+    case "battery_4aa":
+      return { dx: idx === 0 ? -18 : 18, dy: -42 };
     case "battery_coin":
       return { dx: idx === 0 ? 32 : -32, dy: 0 };
     case "battery_lipo":
@@ -67,18 +70,36 @@ export function getPinOffset(comp: CircuitComponent, pin: string): { dx: number;
       return { dx: idx === 0 ? -18 : 18, dy: -42 };
     case "mosfet":
     case "bjt":
+    case "reg_7805":
     case "temp_sensor":
     case "potentiometer":
     case "oled":
     case "ultrasonic":
     case "servo":
+    case "pir_sensor":
+    case "sound_sensor":
+    case "joystick":
+    case "neopixel":
       return { dx: -20 + idx * 20, dy: 32 };
     case "rgb_led":
-      return { dx: -30 + idx * 20, dy: 24 };
+    case "keypad":
+      return { dx: -30 + idx * 20, dy: 28 };
+    case "lcd_16x2":
+      return { dx: -20 + idx * 20, dy: 30 };
+    case "led_matrix":
+      return { dx: -20 + idx * 20, dy: 32 };
     case "opamp":
-      return idx < 2 ? { dx: -32, dy: -8 + idx * 16 } : { dx: 32, dy: 0 };
+    case "ic_555":
+    case "logic_and":
+    case "logic_or":
+    case "logic_xor":
+      return { dx: -20 + idx * 20, dy: 24 };
+    case "logic_not":
+      return { dx: idx === 0 ? -20 : 20, dy: 24 };
+    case "ic_l293d":
+    case "relay":
+      return { dx: -30 + idx * 20, dy: 24 };
     case "motor":
-      return { dx: idx === 0 ? -30 : 30, dy: 0 };
     case "switch":
     case "button":
     case "seven_seg":
@@ -88,6 +109,8 @@ export function getPinOffset(comp: CircuitComponent, pin: string): { dx: number;
     case "inductor":
     case "led":
     case "diode":
+    case "zener":
+    case "fuse":
     case "ldr":
       return { dx: idx === 0 ? -30 : 30, dy: 0 };
     case "moisture":
@@ -99,6 +122,28 @@ export function getPinOffset(comp: CircuitComponent, pin: string): { dx: number;
   }
 }
 
+/**
+ * Exact pin offset relative to component center (c.x, c.y), accounting for 90° rotation!
+ * Vertical 2-pin parts (90°/270°) use ±32px so they span 4 rows OR bridge cleanly across the center trench!
+ */
+export function getPinOffset(comp: CircuitComponent, pin: string): { dx: number; dy: number } {
+  const base = getBasePinOffset(comp, pin);
+  const rot = ((comp.rotation ?? 0) % 360 + 360) % 360;
+  if (rot === 0) return base;
+
+  const isAxialTwoPin = comp.pins.length === 2 && base.dy === 0 && Math.abs(base.dx) === 30;
+  if (rot === 90) {
+    return isAxialTwoPin ? { dx: 0, dy: base.dx > 0 ? 32 : -32 } : { dx: -base.dy, dy: base.dx };
+  }
+  if (rot === 180) {
+    return { dx: -base.dx, dy: -base.dy };
+  }
+  if (rot === 270) {
+    return isAxialTwoPin ? { dx: 0, dy: base.dx > 0 ? -32 : 32 } : { dx: base.dy, dy: -base.dx };
+  }
+  return base;
+}
+
 export interface PluggedHoleMatch {
   strip: string;
   pinId: string;
@@ -106,9 +151,6 @@ export interface PluggedHoleMatch {
   holeY: number;
 }
 
-/**
- * Checks whether a world coordinate (px, py) sits directly inside a breadboard hole or power rail socket.
- */
 export function findPluggedBreadboardHole(
   px: number,
   py: number,
@@ -126,14 +168,12 @@ export function findPluggedBreadboardHole(
   if (Math.abs(relX - holeRelX) > tolX) return null;
   const holeX = BB_ORIGIN_X + holeRelX;
 
-  // Check Power Rails first
   for (const [strip, ry] of Object.entries(BB_RAIL_YS)) {
     if (Math.abs(relY - ry) <= tolY) {
       return { strip, pinId: `${strip}@${col}`, holeX, holeY: BB_ORIGIN_Y + ry };
     }
   }
 
-  // Check Top Half Rows (a..e)
   for (let r = 0; r < BB_TOP_ROWS.length; r++) {
     const ry = BB_TOP_ROWS[r];
     if (Math.abs(relY - ry) <= tolY) {
@@ -142,7 +182,6 @@ export function findPluggedBreadboardHole(
     }
   }
 
-  // Check Bottom Half Rows (f..j)
   for (let r = 0; r < BB_BOT_ROWS.length; r++) {
     const ry = BB_BOT_ROWS[r];
     if (Math.abs(relY - ry) <= tolY) {
@@ -154,29 +193,25 @@ export function findPluggedBreadboardHole(
   return null;
 }
 
-/**
- * Returns whether this component type can plug directly into breadboard holes by placement.
- * External power packs (9V, AA, LiPo, Bench PSU) and large dev boards connect via jumper wires.
- */
 export function canAutoPlugIntoBreadboard(kind: CircuitComponent["kind"]): boolean {
   return ![
     "vsource",
     "battery_aa",
+    "battery_4aa",
     "battery_lipo",
     "battery_9v",
+    "solar_panel",
     "mcu",
     "rpi_pico",
     "arduino_uno",
     "ground",
     "motor",
     "moisture",
+    "lcd_16x2",
+    "keypad",
   ].includes(kind);
 }
 
-/**
- * Snaps a dragged component's center (cx, cy) so its pins land DEAD-CENTER on breadboard holes
- * whenever it is dragged over the breadboard.
- */
 export function snapComponentToBreadboard(
   comp: CircuitComponent,
   cx: number,
@@ -196,7 +231,6 @@ export function snapComponentToBreadboard(
   const relX = pinX - BB_ORIGIN_X;
   const relY = pinY - BB_ORIGIN_Y;
 
-  // Inside breadboard tie-point zone? Snap pin0 directly onto nearest hole!
   if (relX >= 18 && relX <= 482 && relY >= 12 && relY <= 264) {
     const col = Math.max(0, Math.min(BB_COLS - 1, Math.round((relX - BB_COL_START) / BB_COL_STEP)));
     const targetPinX = BB_ORIGIN_X + BB_COL_START + col * BB_COL_STEP;

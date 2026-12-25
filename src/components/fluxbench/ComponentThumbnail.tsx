@@ -308,6 +308,194 @@ export function ComponentThumbnail({
           <text x="0" y="12" textAnchor="middle" fill="#f43f5e" fontSize="30" fontWeight="800" fontFamily="monospace">8</text>
         </g>
       )}
+
+      {kind === "battery_4aa" && (
+        <g>
+          <line x1="-11" y1="-22" x2="-15" y2="-32" stroke="#ef4444" strokeWidth="3" />
+          <line x1="11" y1="-22" x2="15" y2="-32" stroke="#3b82f6" strokeWidth="3" />
+          <rect x="-28" y="-22" width="56" height="48" rx="6" fill="#18181b" stroke="#52525b" strokeWidth="1.8" />
+          {[-18, -6, 6, 18].map((bx) => (
+            <g key={bx}>
+              <rect x={bx - 4.5} y="-16" width="9" height="36" rx="2" fill="#27272a" stroke="#71717a" strokeWidth="0.9" />
+              <rect x={bx - 4.5} y="-16" width="9" height="10" rx="1.5" fill="#d97706" />
+            </g>
+          ))}
+          <text x="0" y="12" textAnchor="middle" fill="#fef08a" fontSize="9.5" fontWeight="800" fontFamily="monospace">6V 4×AA</text>
+        </g>
+      )}
+
+      {kind === "solar_panel" && (
+        <g>
+          <line x1="-42" y1="0" x2="-34" y2="0" stroke="#ef4444" strokeWidth="3" />
+          <line x1="34" y1="0" x2="42" y2="0" stroke="#3b82f6" strokeWidth="3" />
+          <rect x="-34" y="-22" width="68" height="44" rx="5" fill="#1e3a8a" stroke="#93c5fd" strokeWidth="2" />
+          <line x1="-12" y1="-22" x2="-12" y2="22" stroke="#60a5fa" strokeWidth="1" opacity="0.7" />
+          <line x1="12" y1="-22" x2="12" y2="22" stroke="#60a5fa" strokeWidth="1" opacity="0.7" />
+          <line x1="-34" y1="-7" x2="34" y2="-7" stroke="#60a5fa" strokeWidth="1" opacity="0.7" />
+          <line x1="-34" y1="7" x2="34" y2="7" stroke="#60a5fa" strokeWidth="1" opacity="0.7" />
+          <text x="0" y="4" textAnchor="middle" fill="#fef08a" fontSize="9" fontWeight="800" fontFamily="monospace">SOLAR</text>
+        </g>
+      )}
+
+      {kind === "fuse" && (
+        <g>
+          <line x1="-40" y1="0" x2="40" y2="0" stroke="#94a3b8" strokeWidth="3" />
+          <rect x="-26" y="-10" width="52" height="20" rx="5" fill="#cbd5e1" fillOpacity="0.22" stroke="#94a3b8" strokeWidth="1.6" />
+          <rect x="-26" y="-10" width="11" height="20" rx="2" fill="#cbd5e1" />
+          <rect x="15" y="-10" width="11" height="20" rx="2" fill="#cbd5e1" />
+          <path d="M -15 0 Q -7 -5, 0 0 Q 7 5, 15 0" fill="none" stroke="#f59e0b" strokeWidth="2.2" />
+        </g>
+      )}
+
+      {kind === "zener" && (
+        <g>
+          <line x1="-40" y1="0" x2="40" y2="0" stroke="#94a3b8" strokeWidth="3" />
+          <rect x="-20" y="-9" width="40" height="18" rx="4" fill="#ea580c" stroke="#fed7aa" strokeWidth="1.5" />
+          <rect x="8" y="-9" width="5" height="18" fill="#0f172a" />
+          <text x="-3" y="3" textAnchor="middle" fill="#fff7ed" fontSize="8" fontWeight="800" fontFamily="monospace">5.1V</text>
+        </g>
+      )}
+
+      {kind === "ic_555" && (
+        <g>
+          <rect x="-28" y="-18" width="56" height="36" rx="4" fill="#18181b" stroke="#64748b" strokeWidth="2" />
+          <text x="0" y="4" textAnchor="middle" fill="#38bdf8" fontSize="10" fontWeight="800" fontFamily="monospace">NE555</text>
+          {[-18, -6, 6, 18].map((lx) => (
+            <g key={lx}>
+              <rect x={lx - 2} y="-24" width="4" height="6" fill="#cbd5e1" />
+              <rect x={lx - 2} y="18" width="4" height="6" fill="#cbd5e1" />
+            </g>
+          ))}
+        </g>
+      )}
+
+      {kind === "ic_l293d" && (
+        <g>
+          <rect x="-32" y="-18" width="64" height="36" rx="4" fill="#18181b" stroke="#8b5cf6" strokeWidth="2" />
+          <text x="0" y="4" textAnchor="middle" fill="#c4b5fd" fontSize="9.5" fontWeight="800" fontFamily="monospace">L293D</text>
+          {[-22, -11, 0, 11, 22].map((lx) => (
+            <g key={lx}>
+              <rect x={lx - 2} y="-24" width="4" height="6" fill="#cbd5e1" />
+              <rect x={lx - 2} y="18" width="4" height="6" fill="#cbd5e1" />
+            </g>
+          ))}
+        </g>
+      )}
+
+      {kind === "reg_7805" && (
+        <g>
+          <rect x="-18" y="-28" width="36" height="14" rx="2" fill="#94a3b8" />
+          <circle cx="0" cy="-21" r="4" fill="#1e293b" />
+          <rect x="-18" y="-14" width="36" height="28" rx="3" fill="#0f172a" stroke="#22d3ee" strokeWidth="1.8" />
+          <text x="0" y="4" textAnchor="middle" fill="#67e8f9" fontSize="9" fontWeight="800" fontFamily="monospace">7805</text>
+          <line x1="-12" y1="14" x2="-12" y2="28" stroke="#cbd5e1" strokeWidth="2.5" />
+          <line x1="0" y1="14" x2="0" y2="28" stroke="#cbd5e1" strokeWidth="2.5" />
+          <line x1="12" y1="14" x2="12" y2="28" stroke="#cbd5e1" strokeWidth="2.5" />
+        </g>
+      )}
+
+      {(kind === "logic_and" || kind === "logic_or" || kind === "logic_not" || kind === "logic_xor") && (
+        <g>
+          <rect x="-28" y="-18" width="56" height="36" rx="6" fill="#0f172a" stroke="#10b981" strokeWidth="2" />
+          <text x="0" y="4" textAnchor="middle" fill="#34d399" fontSize="10.5" fontWeight="800" fontFamily="monospace">
+            {kind === "logic_and" ? "AND" : kind === "logic_or" ? "OR" : kind === "logic_not" ? "NOT" : "XOR"}
+          </text>
+          <line x1="-38" y1="-8" x2="-28" y2="-8" stroke="#cbd5e1" strokeWidth="2.5" />
+          {kind !== "logic_not" && <line x1="-38" y1="8" x2="-28" y2="8" stroke="#cbd5e1" strokeWidth="2.5" />}
+          <line x1="28" y1="0" x2="38" y2="0" stroke="#22d3ee" strokeWidth="2.5" />
+        </g>
+      )}
+
+      {kind === "neopixel" && (
+        <g>
+          <circle cx="0" cy="0" r="22" fill="#0f172a" stroke="#64748b" strokeWidth="2" />
+          <circle cx="0" cy="0" r="10" fill="#1e293b" />
+          {["#f43f5e", "#f59e0b", "#eab308", "#10b981", "#22d3ee", "#3b82f6", "#8b5cf6", "#ec4899"].map((col, idx) => {
+            const ang = (idx / 8) * Math.PI * 2;
+            return <circle key={col} cx={Math.cos(ang) * 16} cy={Math.sin(ang) * 16} r="3.4" fill={col} />;
+          })}
+        </g>
+      )}
+
+      {kind === "lcd_16x2" && (
+        <g>
+          <rect x="-40" y="-22" width="80" height="44" rx="5" fill="#166534" stroke="#4ade80" strokeWidth="1.8" />
+          <rect x="-34" y="-15" width="68" height="30" rx="3" fill="#84cc16" stroke="#14532d" strokeWidth="1.2" />
+          <text x="0" y="-3" textAnchor="middle" fill="#14532d" fontSize="7.5" fontWeight="800" fontFamily="monospace">FLUXBENCH</text>
+          <text x="0" y="9" textAnchor="middle" fill="#14532d" fontSize="7" fontWeight="700" fontFamily="monospace">16x2 LCD</text>
+        </g>
+      )}
+
+      {kind === "led_matrix" && (
+        <g>
+          <rect x="-24" y="-24" width="48" height="48" rx="5" fill="#18181b" stroke="#64748b" strokeWidth="2" />
+          {[-14, -5, 5, 14].map((mx) =>
+            [-14, -5, 5, 14].map((my) => (
+              <circle
+                key={`${mx}-${my}`}
+                cx={mx}
+                cy={my}
+                r="2.8"
+                fill={(my === -5 && (mx === -5 || mx === 5)) || my === 14 ? "#f43f5e" : "#334155"}
+              />
+            ))
+          )}
+        </g>
+      )}
+
+      {kind === "relay" && (
+        <g>
+          <rect x="-28" y="-20" width="56" height="40" rx="5" fill="#0284c7" stroke="#7dd3fc" strokeWidth="1.8" />
+          <text x="0" y="-4" textAnchor="middle" fill="#e0f2fe" fontSize="8.5" fontWeight="800" fontFamily="monospace">5V RELAY</text>
+          <line x1="-14" y1="8" x2="14" y2="8" stroke="#fef08a" strokeWidth="2.5" />
+          <circle cx="-14" cy="8" r="2.5" fill="#fef08a" />
+          <circle cx="14" cy="8" r="2.5" fill="#fef08a" />
+        </g>
+      )}
+
+      {kind === "pir_sensor" && (
+        <g>
+          <rect x="-24" y="-20" width="48" height="40" rx="6" fill="#0f766e" stroke="#2dd4bf" strokeWidth="1.6" />
+          <circle cx="0" cy="0" r="15" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1.8" />
+          <circle cx="0" cy="0" r="8" fill="none" stroke="#cbd5e1" strokeWidth="1.4" strokeDasharray="3 2" />
+        </g>
+      )}
+
+      {kind === "joystick" && (
+        <g>
+          <rect x="-24" y="-24" width="48" height="48" rx="6" fill="#1e293b" stroke="#64748b" strokeWidth="1.8" />
+          <circle cx="0" cy="0" r="16" fill="#0f172a" stroke="#475569" strokeWidth="2" />
+          <circle cx="4" cy="-3" r="9" fill="#334155" stroke="#94a3b8" strokeWidth="1.8" />
+        </g>
+      )}
+
+      {kind === "sound_sensor" && (
+        <g>
+          <rect x="-28" y="-18" width="56" height="36" rx="6" fill="#b91c1c" stroke="#fca5a5" strokeWidth="1.6" />
+          <circle cx="-10" cy="0" r="11" fill="#cbd5e1" stroke="#475569" strokeWidth="2" />
+          <circle cx="-10" cy="0" r="6" fill="#1e293b" />
+          <rect x="6" y="-8" width="14" height="16" rx="2" fill="#2563eb" />
+        </g>
+      )}
+
+      {kind === "keypad" && (
+        <g>
+          <rect x="-24" y="-26" width="48" height="52" rx="5" fill="#1e293b" stroke="#64748b" strokeWidth="1.8" />
+          {[-14, -5, 5, 14].map((kx, i) =>
+            [-15, -5, 5, 15].map((ky, j) => (
+              <rect
+                key={`${i}-${j}`}
+                x={kx - 3.5}
+                y={ky - 3.5}
+                width="7"
+                height="7"
+                rx="1.5"
+                fill={i === 3 ? "#dc2626" : "#3b82f6"}
+              />
+            ))
+          )}
+        </g>
+      )}
     </svg>
   );
 }

@@ -1,11 +1,13 @@
-// Lightweight Web Audio API synthesizer for Piezo Buzzer & Musical Banana Piano
+// Lightweight Web Audio API synthesizer for Piezo Buzzer, Relay Click, Continuity Beep & Chimes
 
 let audioCtx: AudioContext | null = null;
 
 function getCtx(): AudioContext | null {
   if (typeof window === "undefined") return null;
   if (!audioCtx) {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (Ctx) audioCtx = new Ctx();
   }
   if (audioCtx && audioCtx.state === "suspended") {
@@ -58,4 +60,34 @@ export function playSirenPulse(): void {
 
   osc.start(now);
   osc.stop(now + 0.36);
+}
+
+export function playRelayClick(): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "square";
+  osc.frequency.setValueAtTime(1800, now);
+  osc.frequency.exponentialRampToValueAtTime(140, now + 0.022);
+
+  gain.gain.setValueAtTime(0.18, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.032);
+}
+
+export function playContinuityBeep(): void {
+  playTone(2350, 120, "sine");
+}
+
+export function playStepSuccessChime(): void {
+  playTone(523.25, 130, "triangle");
+  setTimeout(() => playTone(659.25, 130, "triangle"), 110);
+  setTimeout(() => playTone(783.99, 200, "triangle"), 220);
 }
