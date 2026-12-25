@@ -178,6 +178,7 @@ export function FluxBenchApp() {
   const [selectedWireId, setSelectedWireId] = useState<string | null>(null);
   const [wireMode, setWireMode] = useState(false);
   const [orthogonalWires, setOrthogonalWires] = useState(false);
+  const [breadboardCols, setBreadboardCols] = useState(22);
   const [activeWireColor, setActiveWireColor] = useState<string>("#22d3ee");
   const [paletteSearch, setPaletteSearch] = useState("");
   const [paletteCat, setPaletteCat] = useState<PaletteCategory>("All");
@@ -508,8 +509,8 @@ export function FluxBenchApp() {
   }, [isSimulating, presetId, codeOverrides.delayMsOverride]);
 
   const telemetry = useMemo(
-    () => runCircuitSimulation(components, wires, env, simClockSec, codeOverrides),
-    [components, wires, env, simClockSec, codeOverrides]
+    () => runCircuitSimulation(components, wires, env, simClockSec, codeOverrides, breadboardCols),
+    [components, wires, env, simClockSec, codeOverrides, breadboardCols]
   );
 
   // Audible Mechanical Relay Click whenever a relay changes energized state!
@@ -544,7 +545,7 @@ export function FluxBenchApp() {
         const nextRot = (((c.rotation ?? 0) + 90) % 360) as 0 | 90 | 180 | 270;
         const rotated: CircuitComponent = { ...c, rotation: nextRot };
         const snapped = canAutoPlugIntoBreadboard(rotated.kind)
-          ? snapComponentToBreadboard(rotated, rotated.x, rotated.y)
+          ? snapComponentToBreadboard(rotated, rotated.x, rotated.y, breadboardCols)
           : { x: rotated.x, y: rotated.y };
         return { ...rotated, x: snapped.x, y: snapped.y };
       })
@@ -1480,6 +1481,8 @@ export function FluxBenchApp() {
                   onMoveProbe={(which, x, y) =>
                     setProbes((prev) => ({ ...prev, [which]: { x, y } }))
                   }
+                  breadboardCols={breadboardCols}
+                  onChangeBreadboardCols={setBreadboardCols}
                 />
               </div>
 
@@ -2210,6 +2213,8 @@ export function FluxBenchApp() {
               selectPreset("smart-plant-mcp");
               setMode("mcp");
             }}
+            breadboardCols={breadboardCols}
+            onChangeBreadboardCols={setBreadboardCols}
           />
         )}
 

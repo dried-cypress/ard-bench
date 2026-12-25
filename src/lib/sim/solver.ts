@@ -111,7 +111,8 @@ export function runCircuitSimulation(
   wires: CircuitWire[],
   env: EnvironmentState,
   simTimeSec: number,
-  codeOverrides?: LiveCodeOverrides
+  codeOverrides?: LiveCodeOverrides,
+  breadboardCols = 22
 ): SimTelemetry {
   const activeComponents = components.filter((c) => c.placed !== false);
   const compMap = new Map(activeComponents.map((c) => [c.id, c]));
@@ -125,7 +126,7 @@ export function runCircuitSimulation(
 
       if (canAutoPlugIntoBreadboard(c.kind)) {
         const off = getPinOffset(c, p);
-        const hole = findPluggedBreadboardHole(c.x + off.dx, c.y + off.dy);
+        const hole = findPluggedBreadboardHole(c.x + off.dx, c.y + off.dy, 8.5, 7.5, breadboardCols);
         if (hole) {
           const bbKey = pinKey("__breadboard__", hole.strip);
           ds.union(pk, bbKey);
@@ -964,7 +965,7 @@ export function runCircuitSimulation(
   const stripVoltages: Record<string, number> = {};
   const stripNetIds: Record<string, string> = {};
   const allStripNames = ["RAIL_TOP_POS", "RAIL_TOP_NEG", "RAIL_BOT_POS", "RAIL_BOT_NEG"];
-  for (let col = 0; col < 22; col++) {
+  for (let col = 0; col < breadboardCols; col++) {
     allStripNames.push(`COL_${col}_TOP`, `COL_${col}_BOT`);
   }
   for (const strip of allStripNames) {

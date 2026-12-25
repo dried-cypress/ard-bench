@@ -5,6 +5,12 @@ export const BB_ORIGIN_Y = 58;
 export const BB_COL_START = 34; // world x = 149
 export const BB_COL_STEP = 20;
 export const BB_COLS = 22;
+export const BB_MIN_COLS = 12;
+export const BB_MAX_COLS = 44;
+
+export function getBreadboardWidth(cols = BB_COLS): number {
+  return 60 + cols * BB_COL_STEP;
+}
 
 export const BB_TOP_ROWS = [58, 74, 90, 106, 122]; // world y = 116..180
 export const BB_BOT_ROWS = [158, 174, 190, 206, 222]; // world y = 216..280
@@ -155,14 +161,15 @@ export function findPluggedBreadboardHole(
   px: number,
   py: number,
   tolX = 8.5,
-  tolY = 7.5
+  tolY = 7.5,
+  cols = BB_MAX_COLS
 ): PluggedHoleMatch | null {
   const relX = px - BB_ORIGIN_X;
   const relY = py - BB_ORIGIN_Y;
 
   const colFloat = (relX - BB_COL_START) / BB_COL_STEP;
   const col = Math.round(colFloat);
-  if (col < 0 || col >= BB_COLS) return null;
+  if (col < 0 || col >= cols) return null;
 
   const holeRelX = BB_COL_START + col * BB_COL_STEP;
   if (Math.abs(relX - holeRelX) > tolX) return null;
@@ -215,11 +222,15 @@ export function canAutoPlugIntoBreadboard(kind: CircuitComponent["kind"]): boole
 export function snapComponentToBreadboard(
   comp: CircuitComponent,
   cx: number,
-  cy: number
+  cy: number,
+  cols = BB_COLS
 ): { x: number; y: number } {
+  const bbWidth = getBreadboardWidth(cols);
+  const maxWorldX = Math.max(762, BB_ORIGIN_X + bbWidth + 180);
+
   if (!canAutoPlugIntoBreadboard(comp.kind) || comp.pins.length === 0) {
     return {
-      x: Math.max(58, Math.min(762, Math.round(cx / 10) * 10)),
+      x: Math.max(58, Math.min(maxWorldX, Math.round(cx / 10) * 10)),
       y: Math.max(56, Math.min(355, Math.round(cy / 10) * 10)),
     };
   }
@@ -231,8 +242,8 @@ export function snapComponentToBreadboard(
   const relX = pinX - BB_ORIGIN_X;
   const relY = pinY - BB_ORIGIN_Y;
 
-  if (relX >= 18 && relX <= 482 && relY >= 12 && relY <= 264) {
-    const col = Math.max(0, Math.min(BB_COLS - 1, Math.round((relX - BB_COL_START) / BB_COL_STEP)));
+  if (relX >= 18 && relX <= bbWidth - 18 && relY >= 12 && relY <= 264) {
+    const col = Math.max(0, Math.min(cols - 1, Math.round((relX - BB_COL_START) / BB_COL_STEP)));
     const targetPinX = BB_ORIGIN_X + BB_COL_START + col * BB_COL_STEP;
 
     const allRowYs = [
@@ -260,7 +271,7 @@ export function snapComponentToBreadboard(
   }
 
   return {
-    x: Math.max(58, Math.min(762, Math.round(cx / 10) * 10)),
+    x: Math.max(58, Math.min(maxWorldX, Math.round(cx / 10) * 10)),
     y: Math.max(56, Math.min(355, Math.round(cy / 10) * 10)),
   };
 }

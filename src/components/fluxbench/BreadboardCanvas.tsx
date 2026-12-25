@@ -2,9 +2,14 @@
 
 import React, { useMemo, useRef, useState } from "react";
 import {
+  BB_COLS,
+  BB_MAX_COLS,
+  BB_MIN_COLS,
+  BB_ORIGIN_X,
   canAutoPlugIntoBreadboard,
   findPluggedBreadboardHole,
   getBreadboardHoleCoords,
+  getBreadboardWidth,
   getPinOffset,
   snapComponentToBreadboard,
 } from "@/lib/sim/breadboard";
@@ -46,6 +51,8 @@ interface BreadboardCanvasProps {
   probes?: { red: { x: number; y: number }; black: { x: number; y: number } } | null;
   onMoveProbe?: (which: "red" | "black", x: number, y: number) => void;
   guideGhosts?: { id: string; label: string; x: number; y: number }[];
+  breadboardCols?: number;
+  onChangeBreadboardCols?: (cols: number) => void;
 }
 
 function getResistorBands(ohms: number): [string, string, string] {
@@ -132,14 +139,36 @@ export function BreadboardCanvas({
   probes = null,
   onMoveProbe,
   guideGhosts = [],
+  breadboardCols: controlledCols,
+  onChangeBreadboardCols,
 }: BreadboardCanvasProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const [internalCols, setInternalCols] = useState(BB_COLS);
+  const cols = controlledCols ?? internalCols;
+  const setCols = (next: number) => {
+    const clamped = Math.max(BB_MIN_COLS, Math.min(BB_MAX_COLS, next));
+    if (onChangeBreadboardCols) onChangeBreadboardCols(clamped);
+    else setInternalCols(clamped);
+  };
+
+  const bbWidth = getBreadboardWidth(cols);
+  const maxWorldX = Math.max(820, BB_ORIGIN_X + bbWidth + 200);
+
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [tallBoard, setTallBoard] = useState(false);
   const [snapGrid, setSnapGrid] = useState(true);
   const [dragging, setDragging] = useState<{
     id: string;
     offsetX: number;
     offsetY: number;
+  } | null>(null);
+  const [panning, setPanning] = useState<{
+    startClientX: number;
+    startClientY: number;
+    startPanX: number;
+    startPanY: number;
+    moved: boolean;
   } | null>(null);
   const [draggingProbe, setDraggingProbe] = useState<"red" | "black" | null>(null);
   const [wireStart, setWireStart] = useState<PinRef | null>(null);
@@ -147,6 +176,27 @@ export function BreadboardCanvas({
   const [mouseSvg, setMouseSvg] = useState<{ x: number; y: number } | null>(null);
   const [hoveredPin, setHoveredPin] = useState<string | null>(null);
   const [hoveredStrip, setHoveredStrip] = useState<string | null>(null);
+
+  const handleFitBoard = (targetCols = cols) => {
+    const targetW = getBreadboardWidth(targetCols);
+    const neededSpan = BB_ORIGIN_X + targetW + 170;
+    const fitZoom = Math.max(0.45, Math.min(1.15, Number((820 / Math.max(820, neededSpan)).toFixed(2))));
+    const boardCenterX = BB_ORIGIN_X + targetW / 2;
+    setZoom(fitZoom);
+    setPan({ x: Math.max(0, boardCenterX - 365), y: 0 });
+  };
+
+  const handleResizeBoard = (nextCols: number) => {
+    const clamped = Math.max(BB_MIN_COLS, Math.min(BB_MAX_COLS, nextCols));
+    setCols(clamped);
+    // Auto-fit when expanding past standard width so newly added columns are immediately visible
+    if (clamped > 22) {
+      handleFitBoard(clamped);
+    } else if (clamped <= 22 && zoom < 0.9) {
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+    }
+  };
 
   const compMap = useMemo(
     () => new Map(components.map((c) => [c.id, c])),
@@ -166,12 +216,29 @@ export function BreadboardCanvas({
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (panning) {
+      const dxClient = e.clientX - panning.startClientX;
+      const dyClient = e.clientY - panning.startClientY;
+      if (Math.abs(dxClient) > 3 || Math.abs(dyClient) > 3) {
+        const svg = svgRef.current;
+        const scale = svg ? (820 / zoom) / Math.max(1, svg.getBoundingClientRect().width) : 1 / zoom;
+        setPan({
+          x: Math.max(-240, Math.min(maxWorldX - 300, panning.startPanX - dxClient * scale)),
+          y: Math.max(-180, Math.min(220, panning.startPanY - dyClient * scale)),
+        });
+        if (!panning.moved) {
+          setPanning((p) => (p ? { ...p, moved: true } : null));
+        }
+      }
+      return;
+    }
+
     const pos = toSvgCoords(e.clientX, e.clientY);
     if (wireStart) setMouseSvg(pos);
     if (draggingProbe && onMoveProbe) {
       onMoveProbe(
         draggingProbe,
-        Math.max(20, Math.min(800, pos.x)),
+        Math.max(20, Math.min(maxWorldX - 20, pos.x)),
         Math.max(20, Math.min(385, pos.y))
       );
       return;
@@ -181,11 +248,11 @@ export function BreadboardCanvas({
       let nx = pos.x - dragging.offsetX;
       let ny = pos.y - dragging.offsetY;
       if (snapGrid && comp) {
-        const snapped = snapComponentToBreadboard(comp, nx, ny);
+        const snapped = snapComponentToBreadboard(comp, nx, ny, cols);
         nx = snapped.x;
         ny = snapped.y;
       } else {
-        nx = Math.max(58, Math.min(762, nx));
+        nx = Math.max(58, Math.min(maxWorldX - 40, nx));
         ny = Math.max(56, Math.min(355, ny));
       }
       onMoveComponent(dragging.id, nx, ny);
@@ -195,6 +262,14 @@ export function BreadboardCanvas({
   const handlePointerUp = () => {
     if (dragging) setDragging(null);
     if (draggingProbe) setDraggingProbe(null);
+    if (panning) setPanning(null);
+  };
+
+  const handleWheelZoom = (e: React.WheelEvent<SVGSVGElement>) => {
+    if (!e.ctrlKey && !e.metaKey && !e.shiftKey) return;
+    e.preventDefault();
+    const step = e.deltaY < 0 ? 0.12 : -0.12;
+    setZoom((z) => Math.max(0.45, Math.min(2.4, Number((z + step).toFixed(2)))));
   };
 
   const resolvePinPos = (compId: string, pin: string): { x: number; y: number } | null => {
@@ -273,12 +348,12 @@ export function BreadboardCanvas({
       if (c.placed === false || !canAutoPlugIntoBreadboard(c.kind)) continue;
       for (const p of c.pins) {
         const off = getPinOffset(c, p);
-        const hole = findPluggedBreadboardHole(c.x + off.dx, c.y + off.dy);
+        const hole = findPluggedBreadboardHole(c.x + off.dx, c.y + off.dy, 8.5, 7.5, cols);
         if (hole) set.add(hole.strip);
       }
     }
     return set;
-  }, [components]);
+  }, [components, cols]);
 
   return (
     <div
@@ -288,36 +363,90 @@ export function BreadboardCanvas({
           : "bg-[#0d1017] border-[#262c3a] dot-grid"
       }`}
     >
-      {/* Top-Right Canvas Zoom & Grid Controls */}
+      {/* Top-Right Canvas Zoom, Pan, Expand/Shrink Breadboard & Grid Controls */}
       <div
-        className={`absolute top-2.5 right-2.5 z-10 flex items-center gap-1 px-2 py-1 rounded-xl border text-[11px] font-mono backdrop-blur ${
+        className={`absolute top-2.5 right-2.5 z-10 flex flex-wrap items-center gap-1 px-2 py-1 rounded-xl border text-[11px] font-mono backdrop-blur ${
           kidsTheme
-            ? "bg-white/90 border-slate-200 text-slate-700"
+            ? "bg-white/95 border-slate-200 text-slate-700 shadow-sm"
             : "bg-[#111520]/90 border-[#262c3a] text-slate-300"
         }`}
       >
+        {/* Breadboard Size (Shrink / Expand Columns) */}
+        <span className="text-[10px] opacity-70 pl-0.5">Board:</span>
         <button
-          onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.15).toFixed(2))))}
-          className="px-1.5 py-0.5 rounded hover:bg-cyan-500/15 cursor-pointer"
-          title="Zoom Out"
+          onClick={() => handleResizeBoard(cols - 4)}
+          disabled={cols <= BB_MIN_COLS}
+          className="px-1.5 py-0.5 rounded hover:bg-cyan-500/15 disabled:opacity-30 cursor-pointer"
+          title="Shrink Breadboard (−4 columns)"
         >
           −
         </button>
         <button
-          onClick={() => setZoom(1)}
+          onClick={() => {
+            const presets = [14, 22, 30, 40];
+            const next = presets.find((p) => p > cols) ?? presets[0];
+            handleResizeBoard(next);
+          }}
+          className="px-1.5 py-0.5 rounded hover:bg-cyan-500/15 text-cyan-400 font-semibold cursor-pointer"
+          title="Cycle Breadboard Size (14 Mini → 22 Std → 30 Large → 40 XL)"
+        >
+          {cols}c
+        </button>
+        <button
+          onClick={() => handleResizeBoard(cols + 4)}
+          disabled={cols >= BB_MAX_COLS}
+          className="px-1.5 py-0.5 rounded hover:bg-cyan-500/15 disabled:opacity-30 cursor-pointer"
+          title="Expand Breadboard (+4 columns)"
+        >
+          +
+        </button>
+
+        <span className="opacity-30">|</span>
+
+        {/* Canvas Zoom In / Out */}
+        <button
+          onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.15).toFixed(2))))}
           className="px-1.5 py-0.5 rounded hover:bg-cyan-500/15 cursor-pointer"
-          title="Reset Zoom"
+          title="Zoom Out Canvas (Ctrl + Scroll)"
+        >
+          −
+        </button>
+        <button
+          onClick={() => {
+            setZoom(1);
+            setPan({ x: 0, y: 0 });
+          }}
+          className="px-1.5 py-0.5 rounded hover:bg-cyan-500/15 cursor-pointer"
+          title="Reset Zoom to 100% & Center"
         >
           {Math.round(zoom * 100)}%
         </button>
         <button
-          onClick={() => setZoom((z) => Math.min(1.5, Number((z + 0.15).toFixed(2))))}
+          onClick={() => setZoom((z) => Math.min(2.4, Number((z + 0.15).toFixed(2))))}
           className="px-1.5 py-0.5 rounded hover:bg-cyan-500/15 cursor-pointer"
-          title="Zoom In"
+          title="Zoom In Canvas (Ctrl + Scroll)"
         >
           +
         </button>
+        <button
+          onClick={() => handleFitBoard(cols)}
+          className="px-1.5 py-0.5 rounded hover:bg-cyan-500/15 cursor-pointer"
+          title="Fit Entire Breadboard in View"
+        >
+          Fit
+        </button>
+
         <span className="opacity-30">|</span>
+
+        <button
+          onClick={() => setTallBoard((t) => !t)}
+          className={`px-1.5 py-0.5 rounded cursor-pointer ${
+            tallBoard ? "text-cyan-400 font-semibold" : "opacity-75 hover:opacity-100"
+          }`}
+          title={tallBoard ? "Shrink Canvas Height" : "Expand Canvas Height"}
+        >
+          {tallBoard ? "Compact" : "Expand"}
+        </button>
         <button
           onClick={() => setSnapGrid((s) => !s)}
           className={`px-1.5 py-0.5 rounded cursor-pointer ${
@@ -352,7 +481,7 @@ export function BreadboardCanvas({
             } — click canvas to add 90° bend • click destination pin • right-click cancels`
           : wireMode
           ? "Wire Tool: Click any pin OR breadboard hole/rail to start • click canvas to bend wire"
-          : "Drag parts • Press R to rotate • Click any pin/hole to wire • Double-click switches/fuses"}
+          : "Drag parts • Drag empty space to pan • Ctrl+Scroll to zoom • R to rotate • Click pins/holes to wire"}
       </div>
 
       {/* Thermal Scale Legend */}
@@ -373,12 +502,26 @@ export function BreadboardCanvas({
 
       <svg
         ref={svgRef}
-        viewBox={`${410 - 410 / zoom} ${200 - 200 / zoom} ${820 / zoom} ${400 / zoom}`}
-        className={`w-full h-full min-h-[350px] ${dragging ? "cursor-grabbing" : ""}`}
+        viewBox={`${410 + pan.x - 410 / zoom} ${200 + pan.y - 200 / zoom} ${820 / zoom} ${400 / zoom}`}
+        className={`w-full h-full transition-[min-height] duration-200 ${
+          tallBoard ? "min-h-[540px]" : "min-h-[360px]"
+        } ${dragging || panning ? "cursor-grabbing" : ""}`}
+        onWheel={handleWheelZoom}
+        onPointerDown={(e) => {
+          if (wireStart || e.button !== 0) return;
+          setPanning({
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            startPanX: pan.x,
+            startPanY: pan.y,
+            moved: false,
+          });
+        }}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
         onClick={(e) => {
+          if (panning?.moved) return;
           if (wireStart) {
             const pos = toSvgCoords(e.clientX, e.clientY);
             const sx = snapGrid ? Math.round(pos.x / 10) * 10 : pos.x;
@@ -456,10 +599,10 @@ export function BreadboardCanvas({
           `}</style>
         </defs>
 
-        {/* LAYER 1: Realistic Tactile Breadboard Base */}
+        {/* LAYER 1: Realistic Tactile Breadboard Base (Dynamic Width: 12 to 44 Columns!) */}
         <g transform="translate(115, 58)">
           <rect
-            width="500"
+            width={bbWidth}
             height="276"
             rx="16"
             fill={showThermal ? "#161c33" : kidsTheme ? "#ffffff" : "#e7edf5"}
@@ -469,7 +612,7 @@ export function BreadboardCanvas({
           <line
             x1="22"
             y1="22"
-            x2="478"
+            x2={bbWidth - 22}
             y2="22"
             stroke={hoveredStrip === "RAIL_TOP_POS" ? "#22d3ee" : "#ef4444"}
             strokeWidth={hoveredStrip === "RAIL_TOP_POS" ? 4 : 2.5}
@@ -478,7 +621,7 @@ export function BreadboardCanvas({
           <line
             x1="22"
             y1="36"
-            x2="478"
+            x2={bbWidth - 22}
             y2="36"
             stroke={hoveredStrip === "RAIL_TOP_NEG" ? "#22d3ee" : "#3b82f6"}
             strokeWidth={hoveredStrip === "RAIL_TOP_NEG" ? 4 : 2.5}
@@ -487,7 +630,7 @@ export function BreadboardCanvas({
           <line
             x1="22"
             y1="240"
-            x2="478"
+            x2={bbWidth - 22}
             y2="240"
             stroke={hoveredStrip === "RAIL_BOT_POS" ? "#22d3ee" : "#ef4444"}
             strokeWidth={hoveredStrip === "RAIL_BOT_POS" ? 4 : 2.5}
@@ -496,16 +639,16 @@ export function BreadboardCanvas({
           <line
             x1="22"
             y1="254"
-            x2="478"
+            x2={bbWidth - 22}
             y2="254"
             stroke={hoveredStrip === "RAIL_BOT_NEG" ? "#22d3ee" : "#3b82f6"}
             strokeWidth={hoveredStrip === "RAIL_BOT_NEG" ? 4 : 2.5}
             opacity={showThermal ? 0.35 : 0.85}
           />
-          <rect x="22" y="131" width="456" height="14" rx="4" fill={showThermal ? "#0f172a" : "#cbd5e1"} />
+          <rect x="22" y="131" width={bbWidth - 44} height="14" rx="4" fill={showThermal ? "#0f172a" : "#cbd5e1"} />
 
           {/* Interactive Breadboard Power Rail Sockets (+ and −, top & bottom) */}
-          {Array.from({ length: 22 }).map((_, col) => {
+          {Array.from({ length: cols }).map((_, col) => {
             const rails: { strip: string; ry: number; color: string }[] = [
               { strip: "RAIL_TOP_POS", ry: 22, color: "#ef4444" },
               { strip: "RAIL_TOP_NEG", ry: 36, color: "#3b82f6" },
@@ -520,6 +663,7 @@ export function BreadboardCanvas({
                   key={pinId}
                   transform={`translate(${34 + col * 20}, ${rl.ry})`}
                   className="cursor-crosshair"
+                  onPointerDown={(e) => e.stopPropagation()}
                   onMouseEnter={() => setHoveredStrip(rl.strip)}
                   onMouseLeave={() => setHoveredStrip(null)}
                   onClick={(e) => handlePinClick(e, "__breadboard__", pinId)}
@@ -546,14 +690,14 @@ export function BreadboardCanvas({
               {ch}
             </text>
           ))}
-          {[1, 5, 10, 15, 20].map((num) => (
+          {[1, 5, 10, 15, 20, 25, 30, 35, 40].filter((num) => num <= cols).map((num) => (
             <text key={num} x={34 + (num - 1) * 20} y="50" textAnchor="middle" fill={showThermal ? "#475569" : "#64748b"} fontSize="8" fontFamily="monospace">
               {num}
             </text>
           ))}
 
           {/* Interactive Breadboard Column Tie-Points (5 connected holes per half-column, live green hover highlight!) */}
-          {Array.from({ length: 22 }).map((_, col) =>
+          {Array.from({ length: cols }).map((_, col) =>
             [
               { half: "TOP" as const, ys: [58, 74, 90, 106, 122] },
               { half: "BOT" as const, ys: [158, 174, 190, 206, 222] },
@@ -585,6 +729,7 @@ export function BreadboardCanvas({
                         key={pinId}
                         transform={`translate(${34 + col * 20}, ${ry})`}
                         className="cursor-crosshair"
+                        onPointerDown={(e) => e.stopPropagation()}
                         onMouseEnter={() => setHoveredStrip(stripId)}
                         onMouseLeave={() => setHoveredStrip(null)}
                         onClick={(e) => handlePinClick(e, "__breadboard__", pinId)}

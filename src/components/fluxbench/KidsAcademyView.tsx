@@ -79,6 +79,8 @@ interface KidsAcademyViewProps {
   onChangePsuVoltage: (v: number) => void;
   onToggleSim: () => void;
   onLaunchMcp: () => void;
+  breadboardCols?: number;
+  onChangeBreadboardCols?: (cols: number) => void;
 }
 
 const BANANA_KEYS = [
@@ -131,6 +133,8 @@ export function KidsAcademyView({
   onChangePsuVoltage,
   onToggleSim,
   onLaunchMcp,
+  breadboardCols = 22,
+  onChangeBreadboardCols,
 }: KidsAcademyViewProps) {
   const [subView, setSubView] = useState<"hub" | "quest">("hub");
   const [filter, setFilter] = useState<string>("All");
@@ -884,6 +888,8 @@ export function KidsAcademyView({
               orthogonalWires={orthogonalWires}
               activeWireColor={activeWireColor}
               guideGhosts={guideGhosts}
+              breadboardCols={breadboardCols}
+              onChangeBreadboardCols={onChangeBreadboardCols}
             />
 
             {/* Interactive 4-Key Musical Banana Piano Deck */}
