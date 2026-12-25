@@ -14,10 +14,25 @@
   --accent-rose: #f43f5e;
 }
 
+html[data-theme="light"] {
+  --bg-canvas: #f1f5f9;
+  --bg-panel: #ffffff;
+  --bg-elevated: #f8fafc;
+  --border-subtle: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-muted: #475569;
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .dot-grid {
@@ -28,4 +43,103 @@ body {
 .dot-grid-light {
   background-image: radial-gradient(rgba(15, 23, 42, 0.12) 1px, transparent 1px);
   background-size: 20px 20px;
+}
+
+/* === FluxBench Daylight Lab Theme (Light Mode Overrides) === */
+html[data-theme="light"] .dot-grid {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.12) 1px, transparent 1px);
+}
+
+/* Primary app surfaces */
+html[data-theme="light"] .bg-\[\#0f1117\] {
+  background-color: #f1f5f9 !important;
+}
+html[data-theme="light"] .bg-\[\#131720\]\/95 {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+}
+html[data-theme="light"] .bg-\[\#141821\],
+html[data-theme="light"] .bg-\[\#131823\],
+html[data-theme="light"] .bg-\[\#161a23\],
+html[data-theme="light"] .bg-\[\#111722\] {
+  background-color: #ffffff !important;
+}
+html[data-theme="light"] .bg-\[\#0d1017\],
+html[data-theme="light"] .bg-\[\#0d111a\],
+html[data-theme="light"] .bg-\[\#171c28\],
+html[data-theme="light"] .bg-\[\#111520\]\/90,
+html[data-theme="light"] .bg-\[\#1d2433\],
+html[data-theme="light"] .bg-\[\#1b2232\],
+html[data-theme="light"] .bg-\[\#1a2133\],
+html[data-theme="light"] .bg-\[\#1a2232\] {
+  background-color: #f8fafc !important;
+}
+html[data-theme="light"] .bg-\[\#0b0f17\],
+html[data-theme="light"] .bg-\[\#0a0d13\],
+html[data-theme="light"] .bg-\[\#0b0e14\] {
+  background-color: #f1f5f9 !important;
+}
+html[data-theme="light"] .from-\[\#141927\] {
+  --tw-gradient-from: #ffffff !important;
+}
+html[data-theme="light"] .to-\[\#111520\] {
+  --tw-gradient-to: #f8fafc !important;
+}
+
+/* Borders */
+html[data-theme="light"] .border-\[\#262c3a\],
+html[data-theme="light"] .border-\[\#232938\],
+html[data-theme="light"] .border-\[\#232a3b\],
+html[data-theme="light"] .border-\[\#232b3b\],
+html[data-theme="light"] .border-\[\#262f42\],
+html[data-theme="light"] .border-\[\#2a3346\],
+html[data-theme="light"] .border-\[\#2a3142\],
+html[data-theme="light"] .border-\[\#2f394e\],
+html[data-theme="light"] .border-\[\#2f3b54\],
+html[data-theme="light"] .border-\[\#2c3650\],
+html[data-theme="light"] .border-\[\#303a50\] {
+  border-color: #cbd5e1 !important;
+}
+
+/* Text legibility on light surfaces (excluding elements explicitly inside .keep-dark) */
+html[data-theme="light"] :not(.keep-dark) > .text-slate-100,
+html[data-theme="light"] .text-slate-100:not(.keep-dark *) {
+  color: #0f172a !important;
+}
+html[data-theme="light"] .text-slate-200:not(.keep-dark *) {
+  color: #1e293b !important;
+}
+html[data-theme="light"] .text-slate-300:not(.keep-dark *) {
+  color: #334155 !important;
+}
+html[data-theme="light"] .text-slate-400:not(.keep-dark *) {
+  color: #475569 !important;
+}
+html[data-theme="light"] .text-cyan-300:not(.keep-dark *),
+html[data-theme="light"] .text-cyan-200:not(.keep-dark *) {
+  color: #0e7490 !important;
+}
+html[data-theme="light"] .text-emerald-300:not(.keep-dark *),
+html[data-theme="light"] .text-emerald-200:not(.keep-dark *),
+html[data-theme="light"] .text-emerald-400:not(.keep-dark *) {
+  color: #047857 !important;
+}
+html[data-theme="light"] .text-amber-300:not(.keep-dark *),
+html[data-theme="light"] .text-amber-200:not(.keep-dark *) {
+  color: #b45309 !important;
+}
+html[data-theme="light"] .text-violet-300:not(.keep-dark *),
+html[data-theme="light"] .text-violet-200:not(.keep-dark *) {
+  color: #6d28d9 !important;
+}
+html[data-theme="light"] .text-rose-300:not(.keep-dark *) {
+  color: #be123c !important;
+}
+html[data-theme="light"] .text-sky-300:not(.keep-dark *) {
+  color: #0369a1 !important;
+}
+
+/* Keep solid dark instrument screens (e.g. DMM LCD / Oscilloscope / Toast) readable */
+html[data-theme="light"] .keep-dark {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
 }

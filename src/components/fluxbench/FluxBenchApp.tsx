@@ -16,6 +16,7 @@ import {
   HelpCircle,
   LogIn,
   LogOut,
+  Moon,
   Pause,
   Play,
   Plus,
@@ -25,6 +26,7 @@ import {
   ShieldCheck,
   SkipForward,
   Sparkles,
+  Sun,
   Trash2,
   Undo2,
   User as UserIcon,
@@ -63,6 +65,7 @@ import {
   type SavedSimulationItem,
 } from "./SavedSimulationsModal";
 import { SchematicCodeView } from "./SchematicCodeView";
+import { ThemeOnboardingModal } from "./ThemeOnboardingModal";
 
 type PaletteCategory = "All" | "Power" | "Passives" | "ICs" | "Sensors" | "Outputs";
 
@@ -190,6 +193,10 @@ export function FluxBenchApp() {
   const [showBuildAlong, setShowBuildAlong] = useState(false);
   const prevRelayStateRef = useRef<Record<string, boolean>>({});
 
+  // Dark / Light Theme State (synced to localStorage + MongoDB for signed-in users)
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [themeOnboardingOpen, setThemeOnboardingOpen] = useState(false);
+
   // Cloud Auth & MongoDB Saved Simulations
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -198,14 +205,91 @@ export function FluxBenchApp() {
   const [activeSimId, setActiveSimId] = useState<string | null>(null);
   const [activeSimName, setActiveSimName] = useState<string>("");
 
+  const applyTheme = useCallback((next: "dark" | "light") => {
+    setTheme(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.theme = next;
+    }
+    try {
+      window.localStorage.setItem("fluxbench_theme", next);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem("fluxbench_theme");
+      if (stored === "light" || stored === "dark") {
+        applyTheme(stored);
+      } else {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch {
+      document.documentElement.dataset.theme = "dark";
+    }
+  }, [applyTheme]);
+
+  const handleToggleTheme = useCallback(async () => {
+    const next: "dark" | "light" = theme === "dark" ? "light" : "dark";
+    applyTheme(next);
+    if (authUser) {
+      setAuthUser((prev) => (prev ? { ...prev, themePreference: next } : prev));
+      fetch("/api/auth/preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ themePreference: next }),
+      }).catch(() => {});
+    }
+  }, [theme, applyTheme, authUser]);
+
+  const handleAuthSuccess = useCallback(
+    (user: AuthUser) => {
+      setAuthUser(user);
+      if (user.themePreference === "dark" || user.themePreference === "light") {
+        applyTheme(user.themePreference);
+      } else {
+        // First sign-in! Ask the user to pick their default theme
+        setThemeOnboardingOpen(true);
+      }
+    },
+    [applyTheme]
+  );
+
+  const handleSaveDefaultTheme = useCallback(
+    async (chosen: "dark" | "light") => {
+      applyTheme(chosen);
+      try {
+        const res = await fetch("/api/auth/preferences", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ themePreference: chosen }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.user) setAuthUser(data.user);
+        } else {
+          setAuthUser((prev) => (prev ? { ...prev, themePreference: chosen } : prev));
+        }
+      } catch {
+        setAuthUser((prev) => (prev ? { ...prev, themePreference: chosen } : prev));
+      } finally {
+        setThemeOnboardingOpen(false);
+      }
+    },
+    [applyTheme]
+  );
+
   useEffect(() => {
     fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data?.user) setAuthUser(data.user);
+        if (data?.user) {
+          handleAuthSuccess(data.user);
+        }
       })
       .catch(() => {});
-  }, []);
+  }, [handleAuthSuccess]);
 
   // Interactive Beginner Guide Modal (with ElevenLabs voiceover)
   const [guideOpen, setGuideOpen] = useState(false);
@@ -809,6 +893,8 @@ export function FluxBenchApp() {
   };
 
   const isKidsSurface = mode === "academy";
+  const isLightMode = theme === "light";
+  const isBrightHeader = isKidsSurface || isLightMode;
   const filteredPalette = PALETTE_ITEMS.filter((p) => {
     const catMatch = paletteCat === "All" || p.category === paletteCat;
     const textMatch =
@@ -839,8 +925,19 @@ export function FluxBenchApp() {
         initialTab={authModalTab}
         onClose={() => setAuthModalOpen(false)}
         onAuthenticated={(user) => {
-          setAuthUser(user);
+          handleAuthSuccess(user);
           flashToast(`Welcome, ${user.name}!`);
+        }}
+      />
+
+      {/* First-Sign-In Default Theme Picker Modal */}
+      <ThemeOnboardingModal
+        open={themeOnboardingOpen && Boolean(authUser)}
+        userName={authUser?.name ?? "Maker"}
+        currentTheme={theme}
+        onSelectTheme={async (chosen) => {
+          await handleSaveDefaultTheme(chosen);
+          flashToast(`Default theme saved: ${chosen === "dark" ? "Dark Studio" : "Light Lab"}`);
         }}
       />
 
@@ -1096,6 +1193,19 @@ export function FluxBenchApp() {
           </button>
 
           <button
+            onClick={handleToggleTheme}
+            title={isLightMode ? "Switch to Dark Mode" : "Switch to Light Mode"}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer ${
+              isBrightHeader
+                ? "bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800"
+                : "bg-[#171c28] hover:bg-[#222a3c] border-[#262c3a] text-amber-300"
+            }`}
+          >
+            {isLightMode ? <Moon className="w-3.5 h-3.5 text-slate-700" /> : <Sun className="w-3.5 h-3.5 text-amber-300" />}
+            <span>{isLightMode ? "Dark" : "Light"}</span>
+          </button>
+
+          <button
             onClick={() => setSavedModalOpen(true)}
             title="Save or Load Simulations in MongoDB"
             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer ${
@@ -1161,7 +1271,7 @@ export function FluxBenchApp() {
       </header>
 
       {toast && (
-        <div className="fixed bottom-4 right-4 z-50 px-4 py-2 rounded-xl bg-slate-900/95 border border-cyan-500/40 text-cyan-200 text-xs font-mono shadow-xl backdrop-blur">
+        <div className="keep-dark fixed bottom-4 right-4 z-50 px-4 py-2 rounded-xl bg-slate-900/95 border border-cyan-500/40 text-cyan-200 text-xs font-mono shadow-xl backdrop-blur">
           ✓ {toast}
         </div>
       )}
@@ -1361,6 +1471,7 @@ export function FluxBenchApp() {
                   showThermal={showThermal}
                   showVoltages={showVoltages}
                   showProbes={showProbes}
+                  kidsTheme={isLightMode}
                   wireMode={wireMode}
                   orthogonalWires={orthogonalWires}
                   activeWireColor={activeWireColor}

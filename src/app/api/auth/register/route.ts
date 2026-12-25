@@ -50,12 +50,18 @@ export async function POST(req: NextRequest) {
       name,
       email,
       passwordHash: hashPassword(password),
+      themePreference: null,
       createdAt: now,
       updatedAt: now,
     });
 
-    const user = { id: result.insertedId.toHexString(), name, email };
-    const token = createSessionToken(user);
+    const user = {
+      id: result.insertedId.toHexString(),
+      name,
+      email,
+      themePreference: null as "dark" | "light" | null,
+    };
+    const token = createSessionToken({ id: user.id, name: user.name, email: user.email });
 
     metric("auth.register", 1, { outcome: "success" });
     const res = NextResponse.json({ user }, { status: 201 });

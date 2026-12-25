@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Lock, Mail, User, X } from "lucide-react";
 
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
+  themePreference?: "dark" | "light" | null;
 }
 
 interface AuthModalProps {
@@ -28,6 +29,13 @@ export function AuthModal({
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab);
+      setError(null);
+    }
+  }, [open, initialTab]);
 
   if (!open) return null;
 

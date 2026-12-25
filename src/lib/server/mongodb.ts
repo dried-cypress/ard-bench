@@ -11,6 +11,7 @@ export interface UserDoc {
   name: string;
   email: string;
   passwordHash: string;
+  themePreference?: "dark" | "light" | null;
   createdAt: Date;
   updatedAt: Date;
 }

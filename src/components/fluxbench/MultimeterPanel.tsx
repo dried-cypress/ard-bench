@@ -238,7 +238,7 @@ export function MultimeterPanel({
       </div>
 
       {/* Backlit LCD Display */}
-      <div className="rounded-xl bg-[#091214] border border-emerald-500/35 px-3 py-2 font-mono">
+      <div className="keep-dark rounded-xl bg-[#091214] border border-emerald-500/35 px-3 py-2 font-mono">
         <div className="flex items-baseline justify-between gap-2">
           <span className={`text-2xl font-black tracking-tight ${readout.tone}`}>
             {readout.value}
