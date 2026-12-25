@@ -1,0 +1,55 @@
+import { NextRequest, NextResponse } from "next/server";
+import { metric } from "@vercel/functions";
+import {
+  createSessionToken,
+  SESSION_COOKIE_NAME,
+  sessionCookieOptions,
+  verifyPassword,
+} from "@/lib/server/auth";
+import { getUsersCollection } from "@/lib/server/mongodb";
+
+export async function POST(req: NextRequest) {
+  const startedAt = performance.now();
+  try {
+    const body = await req.json();
+    const email = String(body?.email ?? "").trim().toLowerCase();
+    const password = String(body?.password ?? "");
+
+    if (!email || !password) {
+      return NextResponse.json(
+        { error: "Email and password are required." },
+        { status: 400 }
+      );
+    }
+
+    const users = await getUsersCollection();
+    const doc = await users.findOne({ email });
+    if (!doc || !doc._id || !verifyPassword(password, doc.passwordHash)) {
+      metric("auth.login", 1, { outcome: "invalid_credentials" });
+      return NextResponse.json(
+        { error: "Invalid email or password." },
+        { status: 401 }
+      );
+    }
+
+    const user = {
+      id: doc._id.toHexString(),
+      name: doc.name,
+      email: doc.email,
+    };
+    const token = createSessionToken(user);
+
+    metric("auth.login", 1, { outcome: "success" });
+    const res = NextResponse.json({ user });
+    res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions());
+    return res;
+  } catch {
+    metric("auth.login", 1, { outcome: "error" });
+    return NextResponse.json(
+      { error: "Could not sign in right now. Please try again." },
+      { status: 500 }
+    );
+  } finally {
+    metric("auth.duration_ms", performance.now() - startedAt, { action: "login" });
+  }
+}

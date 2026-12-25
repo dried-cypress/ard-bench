@@ -6,6 +6,7 @@ import {
   BookOpen,
   Bot,
   Box,
+  Cloud,
   Cpu,
   Download,
   Eraser,
@@ -13,6 +14,8 @@ import {
   Gauge,
   GraduationCap,
   HelpCircle,
+  LogIn,
+  LogOut,
   Pause,
   Play,
   Plus,
@@ -24,6 +27,7 @@ import {
   Sparkles,
   Trash2,
   Undo2,
+  User as UserIcon,
   Volume2,
   VolumeX,
   Waypoints,
@@ -44,6 +48,7 @@ import type {
   EnvironmentState,
 } from "@/lib/sim/types";
 import { AnalysisLabView } from "./AnalysisLabView";
+import { AuthModal, type AuthUser } from "./AuthModal";
 import { BreadboardCanvas } from "./BreadboardCanvas";
 import { BuildAlongCoach } from "./BuildAlongCoach";
 import { ComponentThumbnail } from "./ComponentThumbnail";
@@ -53,6 +58,10 @@ import { McpStudioView } from "./McpStudioView";
 import { MultimeterPanel } from "./MultimeterPanel";
 import { OscilloscopeDock } from "./OscilloscopeDock";
 import { PcbSandboxView } from "./PcbSandboxView";
+import {
+  SavedSimulationsModal,
+  type SavedSimulationItem,
+} from "./SavedSimulationsModal";
 import { SchematicCodeView } from "./SchematicCodeView";
 
 type PaletteCategory = "All" | "Power" | "Passives" | "ICs" | "Sensors" | "Outputs";
@@ -181,6 +190,23 @@ export function FluxBenchApp() {
   const [showBuildAlong, setShowBuildAlong] = useState(false);
   const prevRelayStateRef = useRef<Record<string, boolean>>({});
 
+  // Cloud Auth & MongoDB Saved Simulations
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalTab, setAuthModalTab] = useState<"login" | "register">("login");
+  const [savedModalOpen, setSavedModalOpen] = useState(false);
+  const [activeSimId, setActiveSimId] = useState<string | null>(null);
+  const [activeSimName, setActiveSimName] = useState<string>("");
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.user) setAuthUser(data.user);
+      })
+      .catch(() => {});
+  }, []);
+
   // Interactive Beginner Guide Modal (with ElevenLabs voiceover)
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideChapter, setGuideChapter] = useState<GuideChapterId>("breadboard");
@@ -283,6 +309,8 @@ export function FluxBenchApp() {
     setSelectedId(null);
     setSelectedWireId(null);
     setAiSnapshot(null);
+    setActiveSimId(null);
+    setActiveSimName("");
     setPast([]);
     setFuture([]);
     setIsSimulating(true);
@@ -352,6 +380,8 @@ export function FluxBenchApp() {
     setSelectedId(null);
     setSelectedWireId(null);
     setAiSnapshot(null);
+    setActiveSimId(null);
+    setActiveSimName("");
     setPast([]);
     setFuture([]);
     setEnv((e) => ({
@@ -749,6 +779,35 @@ export function FluxBenchApp() {
     flashToast("Reverted AI prototype");
   };
 
+  const handleSignOut = async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    setAuthUser(null);
+    setActiveSimId(null);
+    setActiveSimName("");
+    flashToast("Signed out");
+  };
+
+  const handleLoadSavedSimulation = (sim: SavedSimulationItem) => {
+    pushHistory();
+    if (sim.presetId && CIRCUIT_PRESETS.some((p) => p.id === sim.presetId)) {
+      setPresetId(sim.presetId);
+    }
+    setComponents(sim.components ?? []);
+    setWires(sim.wires ?? []);
+    if (sim.firmwareCpp) setFirmwareCpp(sim.firmwareCpp);
+    if (sim.firmwarePython) setFirmwarePython(sim.firmwarePython);
+    if (sim.env) {
+      setEnv((prev) => ({ ...prev, ...sim.env }));
+    }
+    if (sim.mode) setMode(sim.mode);
+    setActiveSimId(sim.id);
+    setActiveSimName(sim.name);
+    setSelectedId(null);
+    setSelectedWireId(null);
+    setAiSnapshot(null);
+    flashToast(`Loaded "${sim.name}" from MongoDB`);
+  };
+
   const isKidsSurface = mode === "academy";
   const filteredPalette = PALETTE_ITEMS.filter((p) => {
     const catMatch = paletteCat === "All" || p.category === paletteCat;
@@ -772,6 +831,48 @@ export function FluxBenchApp() {
         initialChapter={guideChapter}
         focusComponentKind={guideFocusKind}
         onClose={() => setGuideOpen(false)}
+      />
+
+      {/* User Authentication Modal (Sign In / Create Account) */}
+      <AuthModal
+        open={authModalOpen}
+        initialTab={authModalTab}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={(user) => {
+          setAuthUser(user);
+          flashToast(`Welcome, ${user.name}!`);
+        }}
+      />
+
+      {/* MongoDB Cloud Simulations Library Modal */}
+      <SavedSimulationsModal
+        open={savedModalOpen}
+        user={authUser}
+        activeSimId={activeSimId}
+        activeSimName={activeSimName || activeProject.name}
+        currentMode={mode}
+        currentPresetId={presetId}
+        components={components}
+        wires={wires}
+        firmwareCpp={firmwareCpp}
+        firmwarePython={firmwarePython}
+        env={env}
+        onClose={() => setSavedModalOpen(false)}
+        onRequireAuth={() => {
+          setSavedModalOpen(false);
+          setAuthModalTab("login");
+          setAuthModalOpen(true);
+        }}
+        onSaved={(id, name) => {
+          setActiveSimId(id);
+          setActiveSimName(name);
+          flashToast(`Saved "${name}" to MongoDB`);
+        }}
+        onLoadSimulation={handleLoadSavedSimulation}
+        onDeletedActive={() => {
+          setActiveSimId(null);
+          setActiveSimName("");
+        }}
       />
 
       {/* Top Flagship Toolbar */}
@@ -993,6 +1094,54 @@ export function FluxBenchApp() {
           >
             <RotateCcw className="w-4 h-4" />
           </button>
+
+          <button
+            onClick={() => setSavedModalOpen(true)}
+            title="Save or Load Simulations in MongoDB"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer ${
+              isKidsSurface
+                ? "bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800"
+                : "bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/40 text-emerald-300"
+            }`}
+          >
+            <Cloud className="w-3.5 h-3.5" />
+            <span>{activeSimName ? "Cloud Saved" : "Save / Cloud"}</span>
+          </button>
+
+          {authUser ? (
+            <div
+              className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl border text-xs ${
+                isKidsSurface
+                  ? "bg-white border-slate-200 text-slate-800"
+                  : "bg-[#171c28] border-[#262c3a] text-slate-200"
+              }`}
+            >
+              <UserIcon className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span className="font-semibold max-w-[90px] truncate">{authUser.name}</span>
+              <button
+                onClick={handleSignOut}
+                title="Sign Out"
+                className="p-1 rounded-lg hover:bg-rose-500/15 text-slate-400 hover:text-rose-400 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => {
+                setAuthModalTab("login");
+                setAuthModalOpen(true);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer ${
+                isKidsSurface
+                  ? "bg-slate-900 hover:bg-slate-800 border-slate-900 text-white"
+                  : "bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-400/40 text-cyan-200"
+              }`}
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span>Sign In</span>
+            </button>
+          )}
 
           <select
             value={simSpeed}
