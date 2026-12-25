@@ -272,6 +272,73 @@ export function FluxBenchApp() {
     flashToast("Board cleared — press Ctrl+Z anytime to undo");
   }, [components.length, wires.length, pushHistory, flashToast]);
 
+  const startBlankQuest = useCallback((newId: string) => {
+    const next = CIRCUIT_PRESETS.find((p) => p.id === newId);
+    if (!next) return;
+    setPresetId(newId);
+    setComponents([]);
+    setWires([]);
+    setFirmwareCpp(next.firmwareCpp);
+    setFirmwarePython(next.firmwarePython);
+    setSelectedId(null);
+    setSelectedWireId(null);
+    setAiSnapshot(null);
+    setPast([]);
+    setFuture([]);
+    setIsSimulating(true);
+    setEnv((e) => ({
+      ...e,
+      beamBlocked: false,
+      beamBlockPct: 0,
+      activePianoKey: null,
+      trafficPhase: "GREEN",
+      soilMoisturePct: 32,
+      realisticFailures: false,
+    }));
+  }, []);
+
+  const handleAddBlueprintComponent = useCallback(
+    (bp: CircuitComponent) => {
+      pushHistory();
+      const exists = components.some((c) => c.id === bp.id);
+      const id = exists ? `${bp.id}_${Date.now().toString().slice(-3)}` : bp.id;
+      const offsetX = exists ? 30 : 0;
+      const offsetY = exists ? 20 : 0;
+      const draft: CircuitComponent = {
+        ...bp,
+        id,
+        x: bp.x + offsetX,
+        y: bp.y + offsetY,
+        placed: true,
+        optionalDropZone: false,
+        params: bp.params ? { ...bp.params } : undefined,
+      };
+      const snapped = canAutoPlugIntoBreadboard(draft.kind)
+        ? snapComponentToBreadboard(draft, draft.x, draft.y)
+        : { x: draft.x, y: draft.y };
+      const added: CircuitComponent = { ...draft, x: snapped.x, y: snapped.y };
+      setComponents((prev) => [...prev, added]);
+      setSelectedId(added.id);
+      setSelectedWireId(null);
+      flashToast(`Placed ${bp.label} — drag to move or click pins to wire!`);
+    },
+    [components, pushHistory, flashToast]
+  );
+
+  const handleApplyStepHelper = useCallback(
+    (compsToAdd: CircuitComponent[], wiresToAdd: CircuitWire[]) => {
+      pushHistory();
+      if (compsToAdd.length > 0) {
+        setComponents((prev) => [...prev, ...compsToAdd]);
+      }
+      if (wiresToAdd.length > 0) {
+        setWires((prev) => [...prev, ...wiresToAdd]);
+      }
+      flashToast("Guided Coach placed & wired this step for you!");
+    },
+    [pushHistory, flashToast]
+  );
+
   const selectPreset = useCallback((newId: string) => {
     const next = CIRCUIT_PRESETS.find((p) => p.id === newId);
     if (!next) return;
@@ -807,10 +874,14 @@ export function FluxBenchApp() {
 
           <button
             onClick={() => openGuide("breadboard", null)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/50 text-violet-200 text-xs font-semibold transition cursor-pointer"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+              isKidsSurface
+                ? "bg-violet-100 hover:bg-violet-200 border-violet-300 text-violet-800"
+                : "bg-violet-500/20 hover:bg-violet-500/30 border-violet-400/50 text-violet-200"
+            }`}
             title="Launch Animated Interactive Guide with ElevenLabs Voiceover"
           >
-            <BookOpen className="w-3.5 h-3.5 text-violet-300" />
+            <BookOpen className={`w-3.5 h-3.5 ${isKidsSurface ? "text-violet-700" : "text-violet-300"}`} />
             <span>Guide (Voice)</span>
           </button>
         </div>
@@ -1832,8 +1903,44 @@ export function FluxBenchApp() {
             telemetry={telemetry}
             env={env}
             isSimulating={isSimulating}
-            onSelectPreset={selectPreset}
-            onPlaceDropZone={handlePlaceDropZone}
+            selectedId={selectedId}
+            selectedWireId={selectedWireId}
+            wireMode={wireMode}
+            orthogonalWires={orthogonalWires}
+            activeWireColor={activeWireColor}
+            allPaletteOptions={PALETTE_ITEMS.map((p) => ({
+              kind: p.kind,
+              label: p.label,
+              badge: p.badge,
+              ledColor: p.params?.ledColor,
+            }))}
+            onSelectComponent={setSelectedId}
+            onSelectWire={setSelectedWireId}
+            onToggleWireMode={() => setWireMode((w) => !w)}
+            onToggleOrthogonalWires={() => setOrthogonalWires((o) => !o)}
+            onChangeWireColor={(hex) => {
+              setActiveWireColor(hex);
+              if (selectedWireId) {
+                setWires((prev) =>
+                  prev.map((w) => (w.id === selectedWireId ? { ...w, color: hex } : w))
+                );
+              }
+            }}
+            onStartBlankQuest={startBlankQuest}
+            onLoadFinishedPreset={selectPreset}
+            onAddBlueprintComponent={handleAddBlueprintComponent}
+            onAddGenericKind={(kind) => {
+              const item = PALETTE_ITEMS.find((p) => p.kind === kind);
+              if (item) handleAddComponent(item);
+            }}
+            onApplyStepHelper={handleApplyStepHelper}
+            onMoveComponent={handleMoveComponent}
+            onConnectPins={handleConnectPins}
+            onToggleInteractive={handleToggleInteractive}
+            onRotateSelected={handleRotateSelected}
+            onDeleteSelected={handleDeleteSelected}
+            onUpdateCompValue={handleUpdateCompValue}
+            onUpdateCompParam={handleUpdateCompParam}
             onChangeEnv={(patch) => setEnv((e) => ({ ...e, ...patch }))}
             onChangePsuVoltage={(v) => {
               if (vsourceComp) handleUpdateCompValue(vsourceComp.id, v);
@@ -1843,7 +1950,6 @@ export function FluxBenchApp() {
               selectPreset("smart-plant-mcp");
               setMode("mcp");
             }}
-            onOpenGuide={() => openGuide("breadboard", null)}
           />
         )}
 

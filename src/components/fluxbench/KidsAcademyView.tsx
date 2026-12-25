@@ -1,16 +1,39 @@
 "use client";
 
-import React, { useState } from "react";
-import { playTone } from "@/lib/sim/audio";
+import React, { useMemo, useState } from "react";
+import {
+  CheckCircle2,
+  Eye,
+  Lightbulb,
+  Plus,
+  RotateCcw,
+  RotateCw,
+  Trash2,
+  Wand2,
+  Waypoints,
+} from "lucide-react";
+import { ACADEMY_CURRICULUM, type AcademyBuildStep } from "@/lib/sim/academyCurriculum";
+import { playStepSuccessChime, playTone } from "@/lib/sim/audio";
+import { COMPONENT_KNOWLEDGE } from "@/lib/sim/knowledge";
 import { KIDS_GALLERY_CARDS } from "@/lib/sim/presets";
+import { isBatteryOrSource } from "@/lib/sim/solver";
 import type {
   CircuitComponent,
   CircuitProject,
   CircuitWire,
+  ComponentKind,
   EnvironmentState,
   SimTelemetry,
 } from "@/lib/sim/types";
 import { BreadboardCanvas } from "./BreadboardCanvas";
+import { ComponentThumbnail } from "./ComponentThumbnail";
+
+export interface AcademyPaletteOption {
+  kind: ComponentKind;
+  label: string;
+  badge: string;
+  ledColor?: string;
+}
 
 interface KidsAcademyViewProps {
   activeProject: CircuitProject;
@@ -19,13 +42,43 @@ interface KidsAcademyViewProps {
   telemetry: SimTelemetry;
   env: EnvironmentState;
   isSimulating: boolean;
-  onSelectPreset: (presetId: string) => void;
-  onPlaceDropZone: (compId: string) => void;
+  selectedId: string | null;
+  selectedWireId: string | null;
+  wireMode: boolean;
+  orthogonalWires: boolean;
+  activeWireColor: string;
+  allPaletteOptions: AcademyPaletteOption[];
+  onSelectComponent: (id: string | null) => void;
+  onSelectWire: (id: string | null) => void;
+  onToggleWireMode: () => void;
+  onToggleOrthogonalWires: () => void;
+  onChangeWireColor: (hex: string) => void;
+  onStartBlankQuest: (presetId: string) => void;
+  onLoadFinishedPreset: (presetId: string) => void;
+  onAddBlueprintComponent: (blueprint: CircuitComponent) => void;
+  onAddGenericKind: (kind: ComponentKind) => void;
+  onApplyStepHelper: (
+    compsToAdd: CircuitComponent[],
+    wiresToAdd: CircuitWire[]
+  ) => void;
+  onMoveComponent: (id: string, x: number, y: number) => void;
+  onConnectPins: (
+    from: { compId: string; pin: string },
+    to: { compId: string; pin: string },
+    waypoints?: { x: number; y: number }[]
+  ) => void;
+  onToggleInteractive: (id: string) => void;
+  onRotateSelected: () => void;
+  onDeleteSelected: () => void;
+  onUpdateCompValue: (id: string, val: number) => void;
+  onUpdateCompParam: (
+    id: string,
+    patch: Partial<NonNullable<CircuitComponent["params"]>>
+  ) => void;
   onChangeEnv: (patch: Partial<EnvironmentState>) => void;
   onChangePsuVoltage: (v: number) => void;
   onToggleSim: () => void;
   onLaunchMcp: () => void;
-  onOpenGuide: () => void;
 }
 
 const BANANA_KEYS = [
@@ -35,6 +88,15 @@ const BANANA_KEYS = [
   { idx: 3, note: "C5", hz: 523.25, label: "Do!" },
 ];
 
+const WIRE_SWATCHES = [
+  { name: "Red (+)", hex: "#ef4444" },
+  { name: "Blue (−)", hex: "#3b82f6" },
+  { name: "Cyan", hex: "#22d3ee" },
+  { name: "Amber", hex: "#f59e0b" },
+  { name: "Green", hex: "#10b981" },
+  { name: "Violet", hex: "#8b5cf6" },
+];
+
 export function KidsAcademyView({
   activeProject,
   components,
@@ -42,53 +104,167 @@ export function KidsAcademyView({
   telemetry,
   env,
   isSimulating,
-  onSelectPreset,
-  onPlaceDropZone,
+  selectedId,
+  selectedWireId,
+  wireMode,
+  orthogonalWires,
+  activeWireColor,
+  allPaletteOptions,
+  onSelectComponent,
+  onSelectWire,
+  onToggleWireMode,
+  onToggleOrthogonalWires,
+  onChangeWireColor,
+  onStartBlankQuest,
+  onLoadFinishedPreset,
+  onAddBlueprintComponent,
+  onAddGenericKind,
+  onApplyStepHelper,
+  onMoveComponent,
+  onConnectPins,
+  onToggleInteractive,
+  onRotateSelected,
+  onDeleteSelected,
+  onUpdateCompValue,
+  onUpdateCompParam,
   onChangeEnv,
   onChangePsuVoltage,
   onToggleSim,
   onLaunchMcp,
-  onOpenGuide,
 }: KidsAcademyViewProps) {
   const [subView, setSubView] = useState<"hub" | "quest">("hub");
   const [filter, setFilter] = useState<string>("All");
   const [codeTab, setCodeTab] = useState<"blocks" | "python">("blocks");
+  const [trayTab, setTrayTab] = useState<"course" | "all">("course");
+  const [traySearch, setTraySearch] = useState("");
+  const [showGhosts, setShowGhosts] = useState(true);
   const [pianoPlayed, setPianoPlayed] = useState(false);
   const [thresholdVal, setThresholdVal] = useState<number>(
     activeProject.blocks.thresholdValue ?? 300
   );
 
   const startQuest = (presetId: string) => {
-    onSelectPreset(presetId);
+    setPianoPlayed(false);
+    setTrayTab("course");
+    onStartBlankQuest(presetId);
     setSubView("quest");
   };
 
-  const questSteps = activeProject.questSteps ?? [
-    { id: "q1", title: "1. Explore the Circuit", hint: "Click components to inspect them!", checkType: "alwaysDone" as const },
-    { id: "q2", title: "2. Run the Simulation", hint: "Click Test Circuit to see electricity flow!", checkType: "simRunning" as const },
-  ];
-
-  const hottestTemp = Math.max(
-    ...Object.values(telemetry.componentStats).map((s) => s.tempC),
-    env.ambientTempC
+  const buildSteps: AcademyBuildStep[] = useMemo(
+    () => ACADEMY_CURRICULUM[activeProject.id] ?? ACADEMY_CURRICULUM["traffic-light-quest"],
+    [activeProject.id]
   );
 
-  const isStepDone = (step: (typeof questSteps)[number]) => {
-    if (step.checkType === "alwaysDone") return true;
-    if (step.checkType === "simRunning") return isSimulating;
-    if (step.checkType === "beamBlocked") return env.beamBlocked || env.beamBlockPct >= 50;
-    if (step.checkType === "pianoPlayed") return pianoPlayed;
-    if (step.checkType === "soilWatered") return env.soilMoisturePct >= 55;
-    if (step.checkType === "coolMosfet") return hottestTemp < 70;
-    if (step.checkType === "placed" && step.targetComponentId) {
-      const c = components.find((x) => x.id === step.targetComponentId);
-      return c ? c.placed !== false : true;
-    }
-    return false;
-  };
+  const hottestTemp = useMemo(
+    () =>
+      Math.max(
+        ...Object.values(telemetry.componentStats).map((s) => s.tempC),
+        env.ambientTempC
+      ),
+    [telemetry.componentStats, env.ambientTempC]
+  );
 
-  const completedCount = questSteps.filter(isStepDone).length;
-  const pct = Math.round((completedCount / Math.max(1, questSteps.length)) * 100);
+  const checkCtx = useMemo(
+    () => ({
+      components,
+      wires,
+      telemetry,
+      env,
+      isSimulating,
+      pianoPlayed,
+      hottestTemp,
+    }),
+    [components, wires, telemetry, env, isSimulating, pianoPlayed, hottestTemp]
+  );
+
+  const stepStatuses = useMemo(
+    () => buildSteps.map((s) => s.check(checkCtx)),
+    [buildSteps, checkCtx]
+  );
+
+  const completedCount = stepStatuses.filter(Boolean).length;
+  const pct = Math.round((completedCount / Math.max(1, buildSteps.length)) * 100);
+  const activeStepIdx = stepStatuses.findIndex((done) => !done);
+  const activeStep = activeStepIdx >= 0 ? buildSteps[activeStepIdx] : null;
+
+  const selectedComp = useMemo(
+    () => components.find((c) => c.id === selectedId) ?? null,
+    [components, selectedId]
+  );
+  const selectedWire = useMemo(
+    () => wires.find((w) => w.id === selectedWireId) ?? null,
+    [wires, selectedWireId]
+  );
+
+  // Subtle visual ghost targets on the breadboard for the CURRENT step's unplaced parts
+  const guideGhosts = useMemo(() => {
+    if (!showGhosts || !activeStep) return [];
+    const existingIds = new Set(components.map((c) => c.id));
+    const kindCounts = new Map<ComponentKind, number>();
+    for (const c of components) {
+      if (c.placed !== false) kindCounts.set(c.kind, (kindCounts.get(c.kind) ?? 0) + 1);
+    }
+    const blueprintSeenByKind = new Map<ComponentKind, number>();
+    const ghosts: { id: string; label: string; x: number; y: number }[] = [];
+
+    for (const bpId of activeStep.blueprintCompIds) {
+      if (existingIds.has(bpId)) continue;
+      const bp = activeProject.components.find((c) => c.id === bpId);
+      if (!bp) continue;
+      const seenSoFar = blueprintSeenByKind.get(bp.kind) ?? 0;
+      blueprintSeenByKind.set(bp.kind, seenSoFar + 1);
+      // If the kid already added enough of this kind freely, don't clutter with a ghost
+      if ((kindCounts.get(bp.kind) ?? 0) > seenSoFar) continue;
+      ghosts.push({ id: bp.id, label: bp.label, x: bp.x, y: bp.y });
+    }
+    return ghosts;
+  }, [showGhosts, activeStep, components, activeProject.components]);
+
+  // Optional gentle helper: place & wire ONLY the current step's missing blueprint parts/wires
+  const handleHelpWithActiveStep = (step: AcademyBuildStep) => {
+    const existingCompIds = new Set(components.map((c) => c.id));
+    const compsToAdd: CircuitComponent[] = [];
+    for (const bpId of step.blueprintCompIds) {
+      if (existingCompIds.has(bpId)) continue;
+      const bp = activeProject.components.find((c) => c.id === bpId);
+      if (bp) {
+        compsToAdd.push({
+          ...bp,
+          placed: true,
+          optionalDropZone: false,
+          params: bp.params ? { ...bp.params } : undefined,
+        });
+        existingCompIds.add(bp.id);
+      }
+    }
+
+    // Also make sure any endpoint component referenced by step wires exists (e.g. if user renamed/added freely)
+    const wiresToAdd: CircuitWire[] = [];
+    const existingWireIds = new Set(wires.map((w) => w.id));
+    for (const wId of step.blueprintWireIds) {
+      if (existingWireIds.has(wId)) continue;
+      const bw = activeProject.wires.find((w) => w.id === wId);
+      if (!bw) continue;
+      // Ensure referenced components exist on board
+      for (const endId of [bw.fromComp, bw.toComp]) {
+        if (endId === "__breadboard__" || existingCompIds.has(endId)) continue;
+        const bp = activeProject.components.find((c) => c.id === endId);
+        if (bp) {
+          compsToAdd.push({
+            ...bp,
+            placed: true,
+            optionalDropZone: false,
+            params: bp.params ? { ...bp.params } : undefined,
+          });
+          existingCompIds.add(bp.id);
+        }
+      }
+      wiresToAdd.push({ ...bw });
+    }
+
+    onApplyStepHelper(compsToAdd, wiresToAdd);
+    if (env.soundEnabled) playStepSuccessChime();
+  };
 
   const triggerBananaKey = (idx: number, hz: number) => {
     setPianoPlayed(true);
@@ -108,40 +284,40 @@ export function KidsAcademyView({
 
     return (
       <div className="space-y-5 text-slate-900">
-        {/* Hero Banner */}
+        {/* Hero Banner (Hands-On Build-It-Yourself Academy — No Voiceover) */}
         <div className="rounded-3xl bg-gradient-to-r from-teal-500 via-sky-500 to-violet-500 p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="space-y-3 max-w-xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur text-xs font-semibold">
-              <span>⚡ FluxBench Academy</span>
+              <span>⚡ FluxBench Hands-On Academy</span>
               <span>•</span>
-              <span>Level 6 Maker • {1240 + completedCount * 100} XP</span>
+              <span>Build Every Circuit From Scratch</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Build Something Awesome Today!
+              Build Real Circuits Step by Step!
             </h2>
             <p className="text-sm text-white/90 leading-relaxed">
-              Play real synthesized notes on a Banana Piano, build a Laser Tripwire Alarm with
-              glowing drop-zones, switch between Visual Blocks and Python, or invent new circuits
-              with AI via MCP.
+              Every course starts on a clean breadboard at <strong>0%</strong>. Place your own
+              batteries, sensors, LEDs, and microcontrollers, drag &amp; rotate parts, connect real
+              wires, and watch our step-by-step coach check your live circuit!
             </p>
             <div className="flex flex-wrap gap-3 pt-1">
               <button
-                onClick={onOpenGuide}
-                className="px-4 py-2.5 rounded-xl bg-white text-teal-800 hover:bg-teal-50 font-bold text-sm shadow cursor-pointer"
+                onClick={() => startQuest("traffic-light-quest")}
+                className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm shadow cursor-pointer"
               >
-                🎧 Beginner Guide (Voiceover)
+                🚦 Start Starter Quest: Traffic Light
               </button>
               <button
                 onClick={() => startQuest("laser-tripwire-quest")}
-                className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm shadow cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-white text-teal-800 hover:bg-teal-50 font-bold text-sm shadow cursor-pointer"
               >
-                ▶ Start Laser Alarm Quest
+                🚨 Build Laser Alarm
               </button>
               <button
                 onClick={() => startQuest("banana-piano-quest")}
                 className="px-4 py-2.5 rounded-xl bg-white/20 hover:bg-white/30 border border-white/40 text-white font-semibold text-sm cursor-pointer"
               >
-                🍌 Play Banana Piano
+                🍌 Build Banana Piano
               </button>
               <button
                 onClick={onLaunchMcp}
@@ -153,10 +329,10 @@ export function KidsAcademyView({
           </div>
 
           <div className="hidden md:flex items-center gap-3 bg-white/15 border border-white/25 rounded-2xl p-4 backdrop-blur text-3xl">
-            <span>🤖</span>
-            <span>🍌</span>
             <span>🚦</span>
             <span>🚨</span>
+            <span>🍌</span>
+            <span>🌱</span>
           </div>
         </div>
 
@@ -173,7 +349,7 @@ export function KidsAcademyView({
                     : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
                 }`}
               >
-                {f === "All" ? "All Projects" : f}
+                {f === "All" ? "All 6 Courses" : f}
               </button>
             ))}
           </div>
@@ -181,46 +357,51 @@ export function KidsAcademyView({
             onClick={() => setSubView("quest")}
             className="text-xs font-semibold text-teal-700 hover:underline cursor-pointer"
           >
-            Resume Active Quest →
+            Resume Current Workbench →
           </button>
         </div>
 
-        {/* Fun Starter Project Cards Grid */}
+        {/* 6 Interactive Hands-On Courses Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {cards.map((card) => (
-            <div
-              key={card.id}
-              onClick={() => startQuest(card.presetId)}
-              className="group rounded-2xl bg-white border border-slate-200 hover:border-teal-400 hover:shadow-lg transition p-4 flex flex-col justify-between gap-3 cursor-pointer"
-            >
+          {cards.map((card) => {
+            const stepCount = (ACADEMY_CURRICULUM[card.presetId] ?? []).length;
+            return (
               <div
-                className={`h-28 rounded-xl bg-gradient-to-br ${card.accent} border flex items-center justify-center text-5xl group-hover:scale-[1.02] transition`}
+                key={card.id}
+                onClick={() => startQuest(card.presetId)}
+                className="group rounded-2xl bg-white border border-slate-200 hover:border-teal-400 hover:shadow-lg transition p-4 flex flex-col justify-between gap-3 cursor-pointer"
               >
-                {card.emoji}
-              </div>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-[11px] font-semibold">
-                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                    {card.difficulty} • {card.time}
-                  </span>
+                <div
+                  className={`h-28 rounded-xl bg-gradient-to-br ${card.accent} border flex items-center justify-center text-5xl group-hover:scale-[1.02] transition`}
+                >
+                  {card.emoji}
                 </div>
-                <h3 className="font-bold text-base text-slate-900">{card.title}</h3>
-                <p className="text-xs text-slate-500">{card.hardware}</p>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                      {card.difficulty} • {card.time}
+                    </span>
+                    <span className="text-teal-700 font-mono">{stepCount} Guided Steps</span>
+                  </div>
+                  <h3 className="font-bold text-base text-slate-900">{card.title}</h3>
+                  <p className="text-xs text-slate-500">{card.hardware}</p>
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-xs font-semibold text-teal-600 group-hover:translate-x-0.5 transition">
+                    Build From Scratch →
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-400">Starts at 0%</span>
+                </div>
               </div>
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-xs font-semibold text-teal-600 group-hover:translate-x-0.5 transition">
-                  Start Quest →
-                </span>
-                <span className="text-[11px] font-mono text-slate-400">+250 XP</span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     );
   }
 
-  const hasLdr = components.some((c) => c.kind === "ldr");
+  const hasLdr =
+    activeProject.id === "laser-tripwire-quest" || components.some((c) => c.kind === "ldr");
   const isBananaPiano = activeProject.id === "banana-piano-quest";
   const isSmartPlant = activeProject.id === "smart-plant-mcp";
   const isTraffic = activeProject.id === "traffic-light-quest";
@@ -229,6 +410,14 @@ export function KidsAcademyView({
   const dynamicPython = activeProject.firmwarePython.replace(
     /300|35/g,
     String(thresholdVal)
+  );
+
+  // Course-specific blueprint parts (exact parts needed for this course, highlighted when needed next)
+  const courseBlueprintParts = activeProject.components;
+  const filteredAllParts = allPaletteOptions.filter(
+    (p) =>
+      p.label.toLowerCase().includes(traySearch.toLowerCase()) ||
+      p.badge.toLowerCase().includes(traySearch.toLowerCase())
   );
 
   return (
@@ -240,27 +429,53 @@ export function KidsAcademyView({
             onClick={() => setSubView("hub")}
             className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
           >
-            ← All Quests
+            ← All Courses
           </button>
           <div>
-            <div className="font-bold text-sm">{activeProject.name}</div>
+            <div className="font-bold text-sm flex items-center gap-2">
+              <span>{activeProject.name}</span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">
+                Hands-On Build
+              </span>
+            </div>
             <div className="text-xs text-slate-500">{activeProject.subtitle}</div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 text-xs">
-            <div className="w-28 h-2.5 rounded-full bg-slate-200 overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 text-xs mr-1">
+            <div className="w-24 h-2.5 rounded-full bg-slate-200 overflow-hidden">
               <div
                 className="h-full bg-emerald-500 transition-all duration-300"
                 style={{ width: `${pct}%` }}
               />
             </div>
-            <span className="font-mono font-bold text-emerald-700">{pct}%</span>
+            <span className="font-mono font-bold text-emerald-700">
+              {completedCount}/{buildSteps.length} ({pct}%)
+            </span>
           </div>
+
+          <button
+            onClick={() => startQuest(activeProject.id)}
+            title="Clear board and restart this course at 0%"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Restart Blank</span>
+          </button>
+
+          <button
+            onClick={() => onLoadFinishedPreset(activeProject.id)}
+            title="Load the complete example circuit to see how everything connects"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-xs font-semibold text-sky-700 cursor-pointer"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>See Finished Example</span>
+          </button>
+
           <button
             onClick={onToggleSim}
-            className={`px-4 py-2 rounded-xl text-xs font-bold text-white shadow-sm cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold text-white shadow-sm cursor-pointer ${
               isSimulating
                 ? "bg-rose-500 hover:bg-rose-600"
                 : "bg-emerald-500 hover:bg-emerald-600"
@@ -273,158 +488,402 @@ export function KidsAcademyView({
 
       {/* Main Quest Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left: Mission Checklist + Kid-Friendly Explainer */}
+        {/* Left: Step-by-Step Guided Coach (No Voice, Plain-English Visual Coach) */}
         <aside className="lg:col-span-4 space-y-3">
           <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2.5 shadow-sm">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-sm">Mission Steps</h3>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">
-                {pct === 100 ? "🎉 QUEST COMPLETE!" : "+250 XP"}
+              <h3 className="font-bold text-sm flex items-center gap-1.5">
+                <Lightbulb className="w-4 h-4 text-amber-500" />
+                <span>Step-by-Step Build Coach</span>
+              </h3>
+              <span
+                className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${
+                  pct === 100
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {pct === 100 ? "🎉 COURSE COMPLETE!" : `Step ${Math.min(buildSteps.length, (activeStepIdx < 0 ? buildSteps.length - 1 : activeStepIdx) + 1)} of ${buildSteps.length}`}
               </span>
             </div>
 
-            {questSteps.map((step) => {
-              const done = isStepDone(step);
-              return (
-                <div
-                  key={step.id}
-                  className={`p-2.5 rounded-xl border text-xs space-y-1 transition ${
-                    done
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                      : "bg-sky-50 border-sky-300 text-slate-800"
-                  }`}
-                >
-                  <div className="font-semibold flex items-center gap-2">
-                    <span>{done ? "✅" : "👉"}</span>
-                    <span className={done ? "line-through opacity-75" : ""}>{step.title}</span>
-                  </div>
-                  <p className="text-[11px] text-slate-600 pl-6">{step.hint}</p>
-                  {!done && step.checkType === "placed" && step.targetComponentId && (
-                    <button
-                      onClick={() => onPlaceDropZone(step.targetComponentId!)}
-                      className="ml-6 mt-1 px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold cursor-pointer"
-                    >
-                      Snap Component Now
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2 shadow-sm">
-            <div className="text-xs font-bold text-sky-600">💡 HOW IT WORKS!</div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              {activeProject.kidExplainer ??
-                "Watch the glowing dots show electricity flowing from + power through your components back to GND!"}
-            </p>
-            <div className="grid grid-cols-2 gap-2 pt-1 text-xs font-mono">
-              <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="text-[10px] text-slate-500">Current Flow</div>
-                <div className="font-bold text-teal-700">
-                  {(telemetry.totalCurrentA * 1000).toFixed(1)} mA
-                </div>
-              </div>
-              <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="text-[10px] text-slate-500">Safety Check</div>
-                <div className="font-bold text-emerald-600">
-                  {telemetry.drcIssues.length === 0 ? "KID-SAFE ✓" : `${hottestTemp.toFixed(0)}°C HOT!`}
-                </div>
-              </div>
-            </div>
-          </div>
-        </aside>
-
-        {/* Right: Friendly Interactive Breadboard + Project Toy Controls + Blocks ⇄ Python */}
-        <section className="lg:col-span-8 space-y-4">
-          <div className="rounded-2xl bg-white border border-slate-200 p-3 space-y-2.5 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-bold text-slate-700">Interactive Breadboard Playground</span>
-
-              {hasLdr && (
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-600">🖐️ Intruder Hand:</span>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={env.beamBlockPct}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      onChangeEnv({ beamBlockPct: val, beamBlocked: val >= 50 });
-                    }}
-                    className="w-28 sm:w-36 accent-rose-500 cursor-pointer"
-                  />
-                  <span
-                    className={`px-2 py-0.5 rounded-full font-mono text-[11px] font-bold ${
-                      env.beamBlockPct >= 50
-                        ? "bg-rose-100 text-rose-700"
-                        : "bg-emerald-100 text-emerald-700"
+            <div className="space-y-2">
+              {buildSteps.map((step, idx) => {
+                const done = stepStatuses[idx];
+                const isCurrent = idx === activeStepIdx;
+                return (
+                  <div
+                    key={step.id}
+                    className={`p-3 rounded-xl border text-xs space-y-1.5 transition ${
+                      done
+                        ? "bg-emerald-50/80 border-emerald-200 text-emerald-950"
+                        : isCurrent
+                        ? "bg-sky-50 border-sky-400 ring-2 ring-sky-200/70 text-slate-900 shadow-sm"
+                        : "bg-slate-50 border-slate-200 text-slate-500 opacity-80"
                     }`}
                   >
-                    {env.beamBlockPct >= 50 ? "ALARM!" : "CLEAR"}
-                  </span>
-                </div>
-              )}
+                    <div className="font-bold flex items-center gap-2">
+                      {done ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      ) : (
+                        <span
+                          className={`w-4 h-4 rounded-full text-[10px] font-extrabold flex items-center justify-center shrink-0 ${
+                            isCurrent
+                              ? "bg-sky-600 text-white"
+                              : "bg-slate-300 text-slate-700"
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                      )}
+                      <span className={done ? "line-through opacity-75" : ""}>
+                        {step.title.replace(/^\d+\.\s*/, "")}
+                      </span>
+                    </div>
 
-              {isSmartPlant && (
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-600">💧 Water Plant:</span>
+                    {(isCurrent || !done) && (
+                      <div className="pl-6 space-y-1">
+                        <p className="text-[11px] text-slate-700 leading-relaxed">
+                          <strong className="text-sky-700">How:</strong> {step.howTo}
+                        </p>
+                        {isCurrent && (
+                          <p className="text-[11px] text-slate-600 leading-relaxed bg-white/80 rounded-lg px-2 py-1 border border-sky-200/70">
+                            <strong className="text-amber-700">Why:</strong> {step.why}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Optional Gentle Helper Button on the Active Step ONLY */}
+                    {isCurrent &&
+                      (step.blueprintCompIds.length > 0 || step.blueprintWireIds.length > 0) && (
+                        <div className="pl-6 pt-1 flex flex-wrap items-center gap-2">
+                          <button
+                            onClick={() => handleHelpWithActiveStep(step)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-sky-100 border border-sky-300 text-sky-800 text-[11px] font-semibold cursor-pointer transition"
+                            title="Stuck? Click to auto-place & wire just this step so you can see how it connects"
+                          >
+                            <Wand2 className="w-3 h-3" />
+                            <span>Stuck? Show &amp; Wire This Step</span>
+                          </button>
+                        </div>
+                      )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Selected Component / Wire Inspector OR How It Works Summary */}
+          {selectedComp ? (
+            <div className="rounded-2xl bg-white border-2 border-teal-400 p-4 space-y-2.5 shadow-sm text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-10 h-8 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
+                    <ComponentThumbnail
+                      kind={selectedComp.kind}
+                      ledColor={selectedComp.params?.ledColor}
+                      className="w-8 h-6"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 truncate">{selectedComp.label}</div>
+                    <div className="text-[10px] font-mono text-slate-500">
+                      {COMPONENT_KNOWLEDGE[selectedComp.kind]?.typicalSpec ?? selectedComp.kind}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={onRotateSelected}
+                    title="Rotate 90° (Press R)"
+                    className="p-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-800 cursor-pointer"
+                  >
+                    <RotateCw className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={onDeleteSelected}
+                    title="Remove component (Delete)"
+                    className="p-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {selectedComp.kind === "resistor" && (
+                <label className="block space-y-1 font-mono">
+                  <div className="flex justify-between text-slate-600">
+                    <span>Resistance</span>
+                    <span className="font-bold text-slate-900">{selectedComp.value} Ω</span>
+                  </div>
                   <input
                     type="range"
                     min="10"
-                    max="90"
-                    value={env.soilMoisturePct}
-                    onChange={(e) => onChangeEnv({ soilMoisturePct: Number(e.target.value) })}
-                    className="w-32 accent-teal-600 cursor-pointer"
+                    max="10000"
+                    step="10"
+                    value={selectedComp.value}
+                    onChange={(e) => onUpdateCompValue(selectedComp.id, Number(e.target.value))}
+                    className="w-full accent-teal-600 cursor-pointer"
                   />
-                  <span className="font-mono font-bold text-teal-700">
-                    {Math.round(env.soilMoisturePct)}%
-                  </span>
-                </div>
+                </label>
               )}
 
-              {isTraffic && (
-                <div className="flex items-center gap-2 font-mono text-xs">
-                  <span className="px-2.5 py-1 rounded-full bg-slate-100 font-bold">
-                    Phase: {env.trafficPhase === "GREEN" ? "🟢 GREEN" : env.trafficPhase === "YELLOW" ? "🟡 YELLOW" : "🔴 RED"}
-                  </span>
-                </div>
-              )}
-
-              {isThermalQuest && (
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-600">⚡ Voltage:</span>
+              {isBatteryOrSource(selectedComp.kind) && (
+                <label className="block space-y-1 font-mono">
+                  <div className="flex justify-between text-slate-600">
+                    <span>Voltage</span>
+                    <span className="font-bold text-slate-900">{selectedComp.value.toFixed(1)} V</span>
+                  </div>
                   <input
                     type="range"
-                    min="5"
-                    max="14"
+                    min="1.5"
+                    max="15"
                     step="0.5"
-                    value={telemetry.supplyVoltageV}
-                    onChange={(e) => onChangePsuVoltage(Number(e.target.value))}
-                    className="w-32 accent-amber-500 cursor-pointer"
+                    value={selectedComp.value}
+                    onChange={(e) => onUpdateCompValue(selectedComp.id, Number(e.target.value))}
+                    className="w-full accent-teal-600 cursor-pointer"
                   />
-                  <span className="font-mono font-bold text-amber-700">
-                    {telemetry.supplyVoltageV.toFixed(1)}V • {hottestTemp.toFixed(0)}°C
-                  </span>
+                </label>
+              )}
+
+              {selectedComp.kind === "led" && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-600 font-semibold">LED Color:</span>
+                  <div className="flex gap-1.5">
+                    {(
+                      [
+                        ["rose", "#f43f5e"],
+                        ["amber", "#f59e0b"],
+                        ["emerald", "#10b981"],
+                        ["cyan", "#22d3ee"],
+                        ["violet", "#a855f7"],
+                      ] as const
+                    ).map(([name, hex]) => (
+                      <button
+                        key={name}
+                        onClick={() => onUpdateCompParam(selectedComp.id, { ledColor: name })}
+                        className={`w-4 h-4 rounded-full cursor-pointer ${
+                          selectedComp.params?.ledColor === name ? "ring-2 ring-slate-900" : "opacity-80"
+                        }`}
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {COMPONENT_KNOWLEDGE[selectedComp.kind] && (
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-1">
+                  <div className="font-bold text-teal-700 text-[11px]">What does this part do?</div>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    {COMPONENT_KNOWLEDGE[selectedComp.kind].summary}
+                  </p>
                 </div>
               )}
             </div>
+          ) : selectedWire ? (
+            <div className="rounded-2xl bg-white border-2 border-sky-400 p-4 space-y-2 shadow-sm text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-sky-800">Selected Wire</span>
+                <button
+                  onClick={onDeleteSelected}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 font-semibold cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Remove Wire</span>
+                </button>
+              </div>
+              <div className="font-mono text-[11px] text-slate-600">
+                {selectedWire.fromComp}:{selectedWire.fromPin} → {selectedWire.toComp}:
+                {selectedWire.toPin}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2 shadow-sm">
+              <div className="text-xs font-bold text-sky-600">💡 HOW THIS CIRCUIT WORKS</div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                {activeProject.kidExplainer ??
+                  "Add parts from the Parts Tray below, drag them onto breadboard holes, and click any glowing terminal to connect wires!"}
+              </p>
+              <div className="grid grid-cols-2 gap-2 pt-1 text-xs font-mono">
+                <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-[10px] text-slate-500">Current Flow</div>
+                  <div className="font-bold text-teal-700">
+                    {(telemetry.totalCurrentA * 1000).toFixed(1)} mA
+                  </div>
+                </div>
+                <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-[10px] text-slate-500">Safety Check</div>
+                  <div className="font-bold text-emerald-600">
+                    {telemetry.drcIssues.length === 0
+                      ? "KID-SAFE ✓"
+                      : `${hottestTemp.toFixed(0)}°C WARN`}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </aside>
 
+        {/* Right: Full Interactive Breadboard Simulator + Course Parts Tray + Toy Controls + Blocks */}
+        <section className="lg:col-span-8 space-y-3">
+          {/* Interactive Simulator Breadboard Card */}
+          <div className="rounded-2xl bg-white border border-slate-200 p-3 space-y-2.5 shadow-sm">
+            {/* Simulator Controls Row: Wire Tool, 90° Wires, Colors, Ghosts + Project Interactive Sliders */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  onClick={onToggleWireMode}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border font-semibold cursor-pointer ${
+                    wireMode
+                      ? "bg-amber-400 text-slate-950 border-amber-500"
+                      : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700"
+                  }`}
+                >
+                  <Waypoints className="w-3 h-3" />
+                  <span>{wireMode ? "Wire Tool ON (W)" : "Wire Tool (W)"}</span>
+                </button>
+
+                <button
+                  onClick={onToggleOrthogonalWires}
+                  className={`px-2.5 py-1 rounded-full border font-semibold cursor-pointer ${
+                    orthogonalWires
+                      ? "bg-teal-600 text-white border-teal-600"
+                      : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700"
+                  }`}
+                >
+                  90° Wires
+                </button>
+
+                <button
+                  onClick={() => setShowGhosts((g) => !g)}
+                  className={`px-2.5 py-1 rounded-full border font-semibold cursor-pointer ${
+                    showGhosts
+                      ? "bg-sky-100 text-sky-800 border-sky-300"
+                      : "bg-slate-100 text-slate-500 border-slate-200"
+                  }`}
+                  title="Show dashed placement hints for the current step"
+                >
+                  {showGhosts ? "Hints: ON" : "Hints: OFF"}
+                </button>
+
+                {/* Wire Color Picker */}
+                <div className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-100 border border-slate-200">
+                  {WIRE_SWATCHES.map((ws) => (
+                    <button
+                      key={ws.hex}
+                      title={`Wire Color: ${ws.name}`}
+                      onClick={() => onChangeWireColor(ws.hex)}
+                      className={`w-3.5 h-3.5 rounded-full transition cursor-pointer ${
+                        activeWireColor === ws.hex
+                          ? "ring-2 ring-slate-900 scale-110"
+                          : "opacity-80 hover:opacity-100"
+                      }`}
+                      style={{ backgroundColor: ws.hex }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Project-Specific Interactive Test Control */}
+              <div className="flex flex-wrap items-center gap-2">
+                {hasLdr && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-600">🖐️ Hand:</span>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={env.beamBlockPct}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        onChangeEnv({ beamBlockPct: val, beamBlocked: val >= 50 });
+                      }}
+                      className="w-24 accent-rose-500 cursor-pointer"
+                    />
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold ${
+                        env.beamBlockPct >= 50
+                          ? "bg-rose-100 text-rose-700"
+                          : "bg-emerald-100 text-emerald-700"
+                      }`}
+                    >
+                      {env.beamBlockPct >= 50 ? "ALARM!" : "CLEAR"}
+                    </span>
+                  </div>
+                )}
+
+                {isSmartPlant && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-600">💧 Soil:</span>
+                    <input
+                      type="range"
+                      min="10"
+                      max="90"
+                      value={env.soilMoisturePct}
+                      onChange={(e) => onChangeEnv({ soilMoisturePct: Number(e.target.value) })}
+                      className="w-24 accent-teal-600 cursor-pointer"
+                    />
+                    <span className="font-mono font-bold text-teal-700">
+                      {Math.round(env.soilMoisturePct)}%
+                    </span>
+                  </div>
+                )}
+
+                {isTraffic && (
+                  <span className="px-2.5 py-1 rounded-full bg-slate-100 font-mono text-[11px] font-bold">
+                    {env.trafficPhase === "GREEN"
+                      ? "🟢 GREEN"
+                      : env.trafficPhase === "YELLOW"
+                      ? "🟡 YELLOW"
+                      : "🔴 RED"}
+                  </span>
+                )}
+
+                {isThermalQuest && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-600">⚡ PSU:</span>
+                    <input
+                      type="range"
+                      min="5"
+                      max="14"
+                      step="0.5"
+                      value={telemetry.supplyVoltageV || 12}
+                      onChange={(e) => onChangePsuVoltage(Number(e.target.value))}
+                      className="w-24 accent-amber-500 cursor-pointer"
+                    />
+                    <span className="font-mono font-bold text-amber-700">
+                      {telemetry.supplyVoltageV.toFixed(1)}V • {hottestTemp.toFixed(0)}°C
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* FULL INTERACTIVE BREADBOARD CANVAS (Drag, Rotate, Wire, Auto-Plug, Delete!) */}
             <BreadboardCanvas
               components={components}
               wires={wires}
               telemetry={telemetry}
               env={env}
-              selectedId={null}
-              onSelectComponent={() => {}}
-              onPlaceDropZone={onPlaceDropZone}
+              selectedId={selectedId}
+              selectedWireId={selectedWireId}
+              onSelectComponent={onSelectComponent}
+              onSelectWire={onSelectWire}
+              onMoveComponent={onMoveComponent}
+              onConnectPins={onConnectPins}
+              onToggleInteractive={onToggleInteractive}
               isSimulating={isSimulating}
               showCurrentFlow={true}
               showThermal={isThermalQuest}
               showVoltages={false}
               showProbes={true}
               kidsTheme={true}
+              wireMode={wireMode}
+              orthogonalWires={orthogonalWires}
+              activeWireColor={activeWireColor}
+              guideGhosts={guideGhosts}
             />
 
             {/* Interactive 4-Key Musical Banana Piano Deck */}
@@ -436,13 +895,13 @@ export function KidsAcademyView({
                     <button
                       key={k.note}
                       onClick={() => triggerBananaKey(k.idx, k.hz)}
-                      className={`py-3 rounded-xl border-2 font-bold text-sm transition flex flex-col items-center gap-1 cursor-pointer ${
+                      className={`py-2.5 rounded-xl border-2 font-bold text-xs sm:text-sm transition flex flex-col items-center gap-0.5 cursor-pointer ${
                         pressed
                           ? "bg-amber-400 border-amber-600 text-slate-950 scale-95 shadow-inner"
                           : "bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-950 shadow-sm"
                       }`}
                     >
-                      <span className="text-2xl">🍌</span>
+                      <span className="text-xl">🍌</span>
                       <span>
                         {k.note} ({k.label})
                       </span>
@@ -453,7 +912,118 @@ export function KidsAcademyView({
             )}
           </div>
 
-          {/* Interactive Visual Blocks ⇄ Live MicroPython Drawer */}
+          {/* Interactive Parts Tray Right Below the Breadboard (Add Any Part Like Real Simulator!) */}
+          <div className="rounded-2xl bg-white border border-slate-200 p-3.5 space-y-2.5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs">
+                <button
+                  onClick={() => setTrayTab("course")}
+                  className={`px-3 py-1 rounded-lg font-bold cursor-pointer ${
+                    trayTab === "course" ? "bg-teal-600 text-white" : "text-slate-600"
+                  }`}
+                >
+                  Course Parts ({courseBlueprintParts.length})
+                </button>
+                <button
+                  onClick={() => setTrayTab("all")}
+                  className={`px-3 py-1 rounded-lg font-bold cursor-pointer ${
+                    trayTab === "all" ? "bg-teal-600 text-white" : "text-slate-600"
+                  }`}
+                >
+                  All Simulator Parts ({allPaletteOptions.length})
+                </button>
+              </div>
+
+              {trayTab === "all" ? (
+                <input
+                  type="text"
+                  value={traySearch}
+                  onChange={(e) => setTraySearch(e.target.value)}
+                  placeholder="Search parts (led, battery, buzzer, 555...)"
+                  className="w-56 rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1 text-xs focus:outline-none focus:border-teal-500"
+                />
+              ) : (
+                <span className="text-[11px] text-slate-500">
+                  Click any part to add it to your breadboard • Drag to move • Press{" "}
+                  <kbd className="px-1 rounded bg-slate-100 border border-slate-300 font-mono">R</kbd> to rotate
+                </span>
+              )}
+            </div>
+
+            {trayTab === "course" ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2">
+                {courseBlueprintParts.map((bp) => {
+                  const isPlaced = components.some((c) => c.id === bp.id);
+                  const isNeededNow = Boolean(
+                    activeStep &&
+                      !isPlaced &&
+                      (activeStep.blueprintCompIds.includes(bp.id) ||
+                        activeStep.neededKinds.includes(bp.kind))
+                  );
+                  return (
+                    <button
+                      key={bp.id}
+                      onClick={() => onAddBlueprintComponent(bp)}
+                      className={`group relative rounded-xl p-2 border text-center flex flex-col items-center justify-between gap-1 transition cursor-pointer ${
+                        isNeededNow
+                          ? "bg-sky-50 border-sky-400 ring-2 ring-sky-200 hover:bg-sky-100"
+                          : isPlaced
+                          ? "bg-emerald-50/70 border-emerald-200 hover:border-emerald-400"
+                          : "bg-slate-50 border-slate-200 hover:border-teal-400 hover:bg-white"
+                      }`}
+                    >
+                      {isNeededNow && (
+                        <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded-full bg-sky-600 text-white text-[9px] font-extrabold whitespace-nowrap shadow">
+                          ADD NEXT
+                        </span>
+                      )}
+                      {isPlaced && (
+                        <span className="absolute top-1 right-1 text-[10px] font-bold text-emerald-700">
+                          ✓
+                        </span>
+                      )}
+                      <div className="h-10 flex items-center justify-center group-hover:scale-105 transition-transform">
+                        <ComponentThumbnail
+                          kind={bp.kind}
+                          ledColor={bp.params?.ledColor}
+                          className="w-14 h-9"
+                        />
+                      </div>
+                      <div className="text-[11px] font-bold text-slate-800 truncate w-full">
+                        {bp.label}
+                      </div>
+                      <div className="text-[9px] font-semibold text-teal-700 inline-flex items-center gap-0.5">
+                        <Plus className="w-2.5 h-2.5" />
+                        <span>{isPlaced ? "Add Another" : "Place on Board"}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-[210px] overflow-y-auto pr-1">
+                {filteredAllParts.map((item) => (
+                  <button
+                    key={`${item.kind}-${item.label}`}
+                    onClick={() => onAddGenericKind(item.kind)}
+                    className="group rounded-xl bg-slate-50 hover:bg-white border border-slate-200 hover:border-teal-400 p-2 flex flex-col items-center gap-1 transition cursor-pointer"
+                  >
+                    <ComponentThumbnail
+                      kind={item.kind}
+                      ledColor={item.ledColor}
+                      className="w-12 h-9"
+                    />
+                    <div className="text-[10px] font-bold text-slate-800 truncate w-full text-center">
+                      {item.label}
+                    </div>
+                    <span className="text-[9px] font-mono text-teal-700">{item.badge}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Interactive Visual Blocks ⇄ Real Python Drawer */}
           <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-bold text-sm">Interactive Code Blocks ⇄ Real Python</span>

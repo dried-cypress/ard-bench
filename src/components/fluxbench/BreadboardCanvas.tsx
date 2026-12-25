@@ -45,6 +45,7 @@ interface BreadboardCanvasProps {
   lcdTextOverride?: string;
   probes?: { red: { x: number; y: number }; black: { x: number; y: number } } | null;
   onMoveProbe?: (which: "red" | "black", x: number, y: number) => void;
+  guideGhosts?: { id: string; label: string; x: number; y: number }[];
 }
 
 function getResistorBands(ohms: number): [string, string, string] {
@@ -130,6 +131,7 @@ export function BreadboardCanvas({
   lcdTextOverride,
   probes = null,
   onMoveProbe,
+  guideGhosts = [],
 }: BreadboardCanvasProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -327,14 +329,14 @@ export function BreadboardCanvas({
         </button>
       </div>
 
-      {/* Empty Blank Board Guide Overlay */}
-      {components.length === 0 && (
+      {/* Empty Blank Board Guide Overlay (only when no guided step ghosts are showing) */}
+      {components.length === 0 && guideGhosts.length === 0 && (
         <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
           <div className="rounded-2xl bg-[#111520]/90 border border-cyan-500/35 px-5 py-3.5 text-center backdrop-blur shadow-xl max-w-md space-y-1">
             <div className="text-sm font-semibold text-cyan-300">Clean Breadboard Ready</div>
             <p className="text-xs text-slate-300">
-              Click any <strong>Battery</strong> (AA, CR2032, LiPo, 9V) and components on the left,
-              then click any glowing <strong>+ / − terminal</strong> to connect wires!
+              Click any <strong>Battery</strong> (AA, CR2032, LiPo, 9V) and components in the bottom
+              tray, then click any glowing <strong>+ / − terminal</strong> to connect wires!
             </p>
           </div>
         </div>
@@ -648,6 +650,40 @@ export function BreadboardCanvas({
               />
             );
           })}
+
+        {/* Optional Visual Step Guide Ghost Targets (Kids Academy Build-Along) */}
+        {guideGhosts.map((g) => (
+          <g
+            key={`ghost-${g.id}`}
+            transform={`translate(${g.x}, ${g.y})`}
+            style={{ pointerEvents: "none" }}
+            className="drop-pulse"
+          >
+            <rect
+              x="-34"
+              y="-20"
+              width="68"
+              height="40"
+              rx="10"
+              fill="#14b8a6"
+              fillOpacity="0.14"
+              stroke="#0d9488"
+              strokeWidth="2"
+              strokeDasharray="5 4"
+            />
+            <text
+              x="0"
+              y="3"
+              textAnchor="middle"
+              fill="#0f766e"
+              fontSize="8.5"
+              fontWeight="800"
+              fontFamily="monospace"
+            >
+              {g.label.slice(0, 12)}
+            </text>
+          </g>
+        ))}
 
         {/* LAYER 3: Component Bodies (Rendered BEFORE Wires & Pins so wires/terminals are NEVER hidden behind batteries!) */}
         {components.map((c) => {
