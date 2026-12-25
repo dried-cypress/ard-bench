@@ -25,6 +25,7 @@ import {
   Zap,
 } from "lucide-react";
 import { playSirenPulse } from "@/lib/sim/audio";
+import { canAutoPlugIntoBreadboard, snapComponentToBreadboard } from "@/lib/sim/breadboard";
 import { CIRCUIT_PRESETS } from "@/lib/sim/presets";
 import { isBatteryOrSource, runCircuitSimulation } from "@/lib/sim/solver";
 import type {
@@ -333,7 +334,13 @@ export function FluxBenchApp() {
     const idx = components.length;
     const col = idx % 5;
     const row = Math.floor(idx / 5) % 3;
-    const newComp: CircuitComponent = {
+    const isExternalSource = isBatteryOrSource(item.kind) && item.kind !== "battery_coin";
+    const isDevBoard =
+      item.kind === "mcu" || item.kind === "rpi_pico" || item.kind === "arduino_uno";
+    const rawX = isExternalSource ? 70 : isDevBoard ? 675 : 200 + col * 100;
+    const rawY = isExternalSource ? 250 : isDevBoard ? 195 : 132 + row * 64;
+
+    const draftComp: CircuitComponent = {
       id,
       kind: item.kind,
       label:
@@ -342,8 +349,8 @@ export function FluxBenchApp() {
           : item.unit && item.defaultVal > 0
           ? `${item.label} (${item.defaultVal}${item.unit})`
           : item.label,
-      x: 170 + col * 115,
-      y: 120 + row * 85,
+      x: rawX,
+      y: rawY,
       schX: 130 + col * 110,
       schY: 110 + row * 90,
       value: item.defaultVal,
@@ -351,6 +358,10 @@ export function FluxBenchApp() {
       pins: item.pins,
       params: item.params ? { ...item.params } : undefined,
     };
+    const snapped = canAutoPlugIntoBreadboard(draftComp.kind)
+      ? snapComponentToBreadboard(draftComp, draftComp.x, draftComp.y)
+      : { x: draftComp.x, y: draftComp.y };
+    const newComp: CircuitComponent = { ...draftComp, x: snapped.x, y: snapped.y };
     setComponents((prev) => [...prev, newComp]);
     setSelectedId(id);
     setSelectedWireId(null);

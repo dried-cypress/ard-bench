@@ -1,6 +1,13 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import {
+  canAutoPlugIntoBreadboard,
+  findPluggedBreadboardHole,
+  getBreadboardHoleCoords,
+  getPinOffset,
+  snapComponentToBreadboard,
+} from "@/lib/sim/breadboard";
 import type {
   CircuitComponent,
   CircuitWire,
@@ -55,87 +62,6 @@ function getResistorBands(ohms: number): [string, string, string] {
   const d2 = Number(digits[1]) || 0;
   const mult = Math.min(6, Math.max(0, digits.length - 2));
   return [colors[d1], colors[d2], colors[mult]];
-}
-
-export function getBreadboardHoleCoords(pinId: string): { x: number; y: number } {
-  const [strip, slotStr] = pinId.split("@");
-  const slot = Number(slotStr ?? 0);
-  const bx = 115;
-  const by = 58;
-
-  if (strip === "RAIL_TOP_POS") return { x: bx + 34 + slot * 20, y: by + 22 };
-  if (strip === "RAIL_TOP_NEG") return { x: bx + 34 + slot * 20, y: by + 36 };
-  if (strip === "RAIL_BOT_POS") return { x: bx + 34 + slot * 20, y: by + 240 };
-  if (strip === "RAIL_BOT_NEG") return { x: bx + 34 + slot * 20, y: by + 254 };
-
-  const match = strip.match(/^COL_(\d+)_(TOP|BOT)$/);
-  if (match) {
-    const col = Number(match[1]);
-    const half = match[2];
-    const rowY = half === "TOP" ? 58 + slot * 16 : 158 + slot * 16;
-    return { x: bx + 34 + col * 20, y: by + rowY };
-  }
-  return { x: bx + 34, y: by + 22 };
-}
-
-export function getPinOffset(comp: CircuitComponent, pin: string): { dx: number; dy: number } {
-  const idx = Math.max(0, comp.pins.indexOf(pin));
-  switch (comp.kind) {
-    case "mcu":
-    case "rpi_pico":
-    case "arduino_uno": {
-      const half = Math.ceil(comp.pins.length / 2);
-      if (comp.pins.length <= 4) {
-        return { dx: -48, dy: -36 + idx * 24 };
-      }
-      const isLeft = idx < half;
-      const row = isLeft ? idx : idx - half;
-      const step = 100 / Math.max(1, half - 1);
-      return { dx: isLeft ? -48 : 48, dy: -46 + row * step };
-    }
-    case "vsource":
-      return { dx: idx === 0 ? -44 : 44, dy: 0 };
-    case "battery_aa":
-      return { dx: idx === 0 ? 44 : -44, dy: 0 };
-    case "battery_coin":
-      return { dx: idx === 0 ? 32 : -32, dy: 0 };
-    case "battery_lipo":
-      return { dx: idx === 0 ? -18 : 18, dy: -38 };
-    case "battery_9v":
-      return { dx: idx === 0 ? -18 : 18, dy: -42 };
-    case "mosfet":
-    case "bjt":
-    case "temp_sensor":
-      return { dx: -16 + idx * 16, dy: 30 };
-    case "rgb_led":
-      return { dx: -18 + idx * 12, dy: 24 };
-    case "opamp":
-      return idx < 2 ? { dx: -32, dy: -10 + idx * 20 } : { dx: 32, dy: 0 };
-    case "potentiometer":
-    case "oled":
-    case "ultrasonic":
-    case "servo":
-      return { dx: -18 + idx * 18, dy: 32 };
-    case "motor":
-      return { dx: idx === 0 ? -32 : 32, dy: 0 };
-    case "switch":
-    case "button":
-    case "seven_seg":
-    case "buzzer":
-    case "resistor":
-    case "capacitor":
-    case "inductor":
-    case "led":
-    case "diode":
-    case "ldr":
-      return { dx: idx === 0 ? -30 : 30, dy: 0 };
-    case "moisture":
-      return { dx: idx === 0 ? -10 : 10, dy: -34 };
-    case "ground":
-      return { dx: 0, dy: -16 };
-    default:
-      return { dx: idx === 0 ? -28 : 28, dy: 0 };
-  }
 }
 
 function getProbeOffsetY(comp: CircuitComponent): number {
@@ -226,14 +152,17 @@ export function BreadboardCanvas({
     const pos = toSvgCoords(e.clientX, e.clientY);
     if (wireStart) setMouseSvg(pos);
     if (dragging && onMoveComponent) {
+      const comp = compMap.get(dragging.id);
       let nx = pos.x - dragging.offsetX;
       let ny = pos.y - dragging.offsetY;
-      if (snapGrid) {
-        nx = Math.round(nx / 10) * 10;
-        ny = Math.round(ny / 10) * 10;
+      if (snapGrid && comp) {
+        const snapped = snapComponentToBreadboard(comp, nx, ny);
+        nx = snapped.x;
+        ny = snapped.y;
+      } else {
+        nx = Math.max(58, Math.min(762, nx));
+        ny = Math.max(56, Math.min(355, ny));
       }
-      nx = Math.max(58, Math.min(762, nx));
-      ny = Math.max(56, Math.min(355, ny));
       onMoveComponent(dragging.id, nx, ny);
     }
   };
@@ -289,6 +218,20 @@ export function BreadboardCanvas({
     if (!wireStart) return null;
     return resolvePinPos(wireStart.compId, wireStart.pin);
   }, [wireStart, compMap]);
+
+  // Compute which breadboard strips have component pins currently plugged directly into them
+  const pluggedStripSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of components) {
+      if (c.placed === false || !canAutoPlugIntoBreadboard(c.kind)) continue;
+      for (const p of c.pins) {
+        const off = getPinOffset(c, p);
+        const hole = findPluggedBreadboardHole(c.x + off.dx, c.y + off.dy);
+        if (hole) set.add(hole.strip);
+      }
+    }
+    return set;
+  }, [components]);
 
   return (
     <div
@@ -549,9 +492,10 @@ export function BreadboardCanvas({
             ].map(({ half, ys }) => {
               const stripId = `COL_${col}_${half}`;
               const isStripHot = hoveredStrip === stripId;
+              const isStripPlugged = pluggedStripSet.has(stripId);
               return (
                 <g key={stripId}>
-                  {isStripHot && (
+                  {(isStripHot || isStripPlugged) && (
                     <rect
                       x={28 + col * 20}
                       y={ys[0] - 5}
@@ -559,9 +503,10 @@ export function BreadboardCanvas({
                       height={ys[4] - ys[0] + 10}
                       rx="5"
                       fill="#10b981"
-                      fillOpacity="0.22"
+                      fillOpacity={isStripHot ? 0.28 : 0.14}
                       stroke="#10b981"
-                      strokeWidth="1.2"
+                      strokeWidth={isStripHot ? 1.4 : 1}
+                      strokeOpacity={isStripHot ? 0.95 : 0.55}
                       style={{ pointerEvents: "none" }}
                     />
                   )}
@@ -1097,17 +1042,28 @@ export function BreadboardCanvas({
                 </g>
               )}
 
-              {/* Component Label */}
-              <text
-                x="0"
-                y={c.kind === "mcu" || c.kind === "rpi_pico" || c.kind === "arduino_uno" ? 78 : 44}
-                textAnchor="middle"
-                fill={kidsTheme ? "#334155" : "#cbd5e1"}
-                fontSize="10.5"
-                fontWeight="600"
-              >
-                {c.label}
-              </text>
+              {/* High-Contrast Component Label Pill (readable over both dark canvas and white breadboard!) */}
+              <g transform={`translate(0, ${c.kind === "mcu" || c.kind === "rpi_pico" || c.kind === "arduino_uno" ? 74 : 36})`}>
+                <rect
+                  x={-Math.max(36, c.label.length * 3.4)}
+                  y="-9"
+                  width={Math.max(72, c.label.length * 6.8)}
+                  height="15"
+                  rx="4"
+                  fill={kidsTheme ? "#ffffff" : "#0f172a"}
+                  fillOpacity="0.82"
+                />
+                <text
+                  x="0"
+                  y="2"
+                  textAnchor="middle"
+                  fill={kidsTheme ? "#0f172a" : "#e2e8f0"}
+                  fontSize="9.5"
+                  fontWeight="600"
+                >
+                  {c.label}
+                </text>
+              </g>
             </g>
           );
         })}

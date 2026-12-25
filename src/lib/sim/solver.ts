@@ -1,3 +1,8 @@
+import {
+  canAutoPlugIntoBreadboard,
+  findPluggedBreadboardHole,
+  getPinOffset,
+} from "./breadboard";
 import type {
   BodePoint,
   CircuitComponent,
@@ -108,9 +113,23 @@ export function runCircuitSimulation(
   const compMap = new Map(activeComponents.map((c) => [c.id, c]));
   const ds = new DisjointSet();
 
+  const pluggedStrips: string[] = [];
+
   for (const c of activeComponents) {
     for (const p of c.pins) {
-      ds.find(pinKey(c.id, p));
+      const pk = pinKey(c.id, p);
+      ds.find(pk);
+
+      // Automatically plug component pins sitting directly inside breadboard holes/rails!
+      if (canAutoPlugIntoBreadboard(c.kind)) {
+        const off = getPinOffset(c, p);
+        const hole = findPluggedBreadboardHole(c.x + off.dx, c.y + off.dy);
+        if (hole) {
+          const bbKey = pinKey("__breadboard__", hole.strip);
+          ds.union(pk, bbKey);
+          pluggedStrips.push(bbKey);
+        }
+      }
     }
   }
 
@@ -151,6 +170,9 @@ export function runCircuitSimulation(
   for (const w of wires) {
     if (w.fromComp === "__breadboard__") allRoots.add(ds.find(pinKey(w.fromComp, w.fromPin)));
     if (w.toComp === "__breadboard__") allRoots.add(ds.find(pinKey(w.toComp, w.toPin)));
+  }
+  for (const bbKey of pluggedStrips) {
+    allRoots.add(ds.find(bbKey));
   }
   for (const r of allRoots) {
     if (r !== gndRoot) {
@@ -700,7 +722,13 @@ export function runCircuitSimulation(
     const sTo = componentStats[w.toComp];
     const netFrom = ds.find(pinKey(w.fromComp, w.fromPin));
     const vNet = getSolvedNetV(netFrom);
-    const estI = Math.max(sFrom?.currentA ?? 0, sTo?.currentA ?? 0, vNet > 0.2 ? 0.012 : 0);
+    // If wire touches a breadboard strip, inherit active circuit current when energized
+    const touchesBb = w.fromComp === "__breadboard__" || w.toComp === "__breadboard__";
+    const estI = Math.max(
+      sFrom?.currentA ?? 0,
+      sTo?.currentA ?? 0,
+      touchesBb && totalCurrentA > 0.001 ? totalCurrentA : 0
+    );
     wireCurrents[w.id] = {
       currentA: estI,
       direction: vNet >= 0.05 ? 1 : -1,
