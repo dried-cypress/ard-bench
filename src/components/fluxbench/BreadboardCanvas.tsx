@@ -57,11 +57,42 @@ function getResistorBands(ohms: number): [string, string, string] {
   return [colors[d1], colors[d2], colors[mult]];
 }
 
+export function getBreadboardHoleCoords(pinId: string): { x: number; y: number } {
+  const [strip, slotStr] = pinId.split("@");
+  const slot = Number(slotStr ?? 0);
+  const bx = 115;
+  const by = 58;
+
+  if (strip === "RAIL_TOP_POS") return { x: bx + 34 + slot * 20, y: by + 22 };
+  if (strip === "RAIL_TOP_NEG") return { x: bx + 34 + slot * 20, y: by + 36 };
+  if (strip === "RAIL_BOT_POS") return { x: bx + 34 + slot * 20, y: by + 240 };
+  if (strip === "RAIL_BOT_NEG") return { x: bx + 34 + slot * 20, y: by + 254 };
+
+  const match = strip.match(/^COL_(\d+)_(TOP|BOT)$/);
+  if (match) {
+    const col = Number(match[1]);
+    const half = match[2];
+    const rowY = half === "TOP" ? 58 + slot * 16 : 158 + slot * 16;
+    return { x: bx + 34 + col * 20, y: by + rowY };
+  }
+  return { x: bx + 34, y: by + 22 };
+}
+
 export function getPinOffset(comp: CircuitComponent, pin: string): { dx: number; dy: number } {
   const idx = Math.max(0, comp.pins.indexOf(pin));
   switch (comp.kind) {
     case "mcu":
-      return { dx: -48, dy: -36 + idx * 24 };
+    case "rpi_pico":
+    case "arduino_uno": {
+      const half = Math.ceil(comp.pins.length / 2);
+      if (comp.pins.length <= 4) {
+        return { dx: -48, dy: -36 + idx * 24 };
+      }
+      const isLeft = idx < half;
+      const row = isLeft ? idx : idx - half;
+      const step = 100 / Math.max(1, half - 1);
+      return { dx: isLeft ? -48 : 48, dy: -46 + row * step };
+    }
     case "vsource":
       return { dx: idx === 0 ? -44 : 44, dy: 0 };
     case "battery_aa":
@@ -110,6 +141,8 @@ export function getPinOffset(comp: CircuitComponent, pin: string): { dx: number;
 function getProbeOffsetY(comp: CircuitComponent): number {
   switch (comp.kind) {
     case "mcu":
+    case "rpi_pico":
+    case "arduino_uno":
       return -78;
     case "battery_9v":
       return -64;
@@ -170,6 +203,7 @@ export function BreadboardCanvas({
   const [wireStart, setWireStart] = useState<PinRef | null>(null);
   const [mouseSvg, setMouseSvg] = useState<{ x: number; y: number } | null>(null);
   const [hoveredPin, setHoveredPin] = useState<string | null>(null);
+  const [hoveredStrip, setHoveredStrip] = useState<string | null>(null);
 
   const compMap = useMemo(
     () => new Map(components.map((c) => [c.id, c])),
@@ -208,16 +242,21 @@ export function BreadboardCanvas({
     if (dragging) setDragging(null);
   };
 
+  const resolvePinPos = (compId: string, pin: string): { x: number; y: number } | null => {
+    if (compId === "__breadboard__") return getBreadboardHoleCoords(pin);
+    const c = compMap.get(compId);
+    if (!c || c.placed === false) return null;
+    const off = getPinOffset(c, pin);
+    return { x: c.x + off.dx, y: c.y + off.dy };
+  };
+
   const handlePinClick = (e: React.MouseEvent, compId: string, pin: string) => {
     e.stopPropagation();
     if (!onConnectPins) return;
     if (!wireStart) {
       setWireStart({ compId, pin });
-      const c = compMap.get(compId);
-      if (c) {
-        const off = getPinOffset(c, pin);
-        setMouseSvg({ x: c.x + off.dx, y: c.y + off.dy });
-      }
+      const pt = resolvePinPos(compId, pin);
+      if (pt) setMouseSvg(pt);
       return;
     }
     if (wireStart.compId === compId && wireStart.pin === pin) {
@@ -248,10 +287,7 @@ export function BreadboardCanvas({
 
   const wireStartCoords = useMemo(() => {
     if (!wireStart) return null;
-    const c = compMap.get(wireStart.compId);
-    if (!c) return null;
-    const off = getPinOffset(c, wireStart.pin);
-    return { x: c.x + off.dx, y: c.y + off.dy };
+    return resolvePinPos(wireStart.compId, wireStart.pin);
   }, [wireStart, compMap]);
 
   return (
@@ -319,10 +355,14 @@ export function BreadboardCanvas({
       {/* Helpful Micro-Tip */}
       <div className="absolute bottom-2 left-3 z-10 text-[10px] font-mono pointer-events-none text-slate-500">
         {wireStart
-          ? `Wiring from ${wireStart.compId}:${wireStart.pin} — click destination pin (Esc to cancel)`
+          ? `Wiring from ${
+              wireStart.compId === "__breadboard__"
+                ? `Breadboard ${wireStart.pin.split("@")[0]}`
+                : `${wireStart.compId}:${wireStart.pin}`
+            } — click destination pin or breadboard hole (Esc to cancel)`
           : wireMode
-          ? "Wire Tool: Click any red (+), blue (−), or gold pin terminal to draw a wire"
-          : "Drag parts • Click any red/blue/gold terminal pad to wire • Double-click switches to flip"}
+          ? "Wire Tool: Click any component pin OR breadboard hole/rail to draw a wire"
+          : "Drag parts • Click any pin OR breadboard hole/rail to wire • Double-click switches to flip"}
       </div>
 
       {/* Thermal Scale Legend */}
@@ -415,11 +455,75 @@ export function BreadboardCanvas({
             stroke={showThermal ? "#334155" : kidsTheme ? "#cbd5e1" : "#94a3b8"}
             strokeWidth="2"
           />
-          <line x1="22" y1="22" x2="478" y2="22" stroke="#ef4444" strokeWidth="2.5" opacity={showThermal ? 0.35 : 0.75} />
-          <line x1="22" y1="36" x2="478" y2="36" stroke="#3b82f6" strokeWidth="2.5" opacity={showThermal ? 0.35 : 0.75} />
-          <line x1="22" y1="240" x2="478" y2="240" stroke="#ef4444" strokeWidth="2.5" opacity={showThermal ? 0.35 : 0.75} />
-          <line x1="22" y1="254" x2="478" y2="254" stroke="#3b82f6" strokeWidth="2.5" opacity={showThermal ? 0.35 : 0.75} />
+          <line
+            x1="22"
+            y1="22"
+            x2="478"
+            y2="22"
+            stroke={hoveredStrip === "RAIL_TOP_POS" ? "#22d3ee" : "#ef4444"}
+            strokeWidth={hoveredStrip === "RAIL_TOP_POS" ? 4 : 2.5}
+            opacity={showThermal ? 0.35 : 0.85}
+          />
+          <line
+            x1="22"
+            y1="36"
+            x2="478"
+            y2="36"
+            stroke={hoveredStrip === "RAIL_TOP_NEG" ? "#22d3ee" : "#3b82f6"}
+            strokeWidth={hoveredStrip === "RAIL_TOP_NEG" ? 4 : 2.5}
+            opacity={showThermal ? 0.35 : 0.85}
+          />
+          <line
+            x1="22"
+            y1="240"
+            x2="478"
+            y2="240"
+            stroke={hoveredStrip === "RAIL_BOT_POS" ? "#22d3ee" : "#ef4444"}
+            strokeWidth={hoveredStrip === "RAIL_BOT_POS" ? 4 : 2.5}
+            opacity={showThermal ? 0.35 : 0.85}
+          />
+          <line
+            x1="22"
+            y1="254"
+            x2="478"
+            y2="254"
+            stroke={hoveredStrip === "RAIL_BOT_NEG" ? "#22d3ee" : "#3b82f6"}
+            strokeWidth={hoveredStrip === "RAIL_BOT_NEG" ? 4 : 2.5}
+            opacity={showThermal ? 0.35 : 0.85}
+          />
           <rect x="22" y="131" width="456" height="14" rx="4" fill={showThermal ? "#0f172a" : "#cbd5e1"} />
+
+          {/* Interactive Breadboard Power Rail Sockets (+ and −, top & bottom) */}
+          {Array.from({ length: 22 }).map((_, col) => {
+            const rails: { strip: string; ry: number; color: string }[] = [
+              { strip: "RAIL_TOP_POS", ry: 22, color: "#ef4444" },
+              { strip: "RAIL_TOP_NEG", ry: 36, color: "#3b82f6" },
+              { strip: "RAIL_BOT_POS", ry: 240, color: "#ef4444" },
+              { strip: "RAIL_BOT_NEG", ry: 254, color: "#3b82f6" },
+            ];
+            return rails.map((rl) => {
+              const pinId = `${rl.strip}@${col}`;
+              const isStripHot = hoveredStrip === rl.strip;
+              return (
+                <g
+                  key={pinId}
+                  transform={`translate(${34 + col * 20}, ${rl.ry})`}
+                  className="cursor-crosshair"
+                  onMouseEnter={() => setHoveredStrip(rl.strip)}
+                  onMouseLeave={() => setHoveredStrip(null)}
+                  onClick={(e) => handlePinClick(e, "__breadboard__", pinId)}
+                >
+                  <circle r="7" fill="transparent" />
+                  <circle
+                    r={isStripHot ? 3.8 : 2.6}
+                    fill={isStripHot ? "#10b981" : "#1e293b"}
+                    stroke={isStripHot ? "#6ee7b7" : rl.color}
+                    strokeWidth="1.2"
+                  />
+                </g>
+              );
+            });
+          })}
 
           {["a", "b", "c", "d", "e"].map((ch, idx) => (
             <text key={ch} x="16" y={61 + idx * 16} fill={showThermal ? "#475569" : "#64748b"} fontSize="8.5" fontFamily="monospace">
@@ -436,10 +540,58 @@ export function BreadboardCanvas({
               {num}
             </text>
           ))}
+
+          {/* Interactive Breadboard Column Tie-Points (5 connected holes per half-column, live green hover highlight!) */}
           {Array.from({ length: 22 }).map((_, col) =>
-            [56, 72, 88, 104, 120, 156, 172, 188, 204, 220].map((ry) => (
-              <rect key={`${col}-${ry}`} x={32 + col * 20} y={ry} width="4" height="4" rx="1" fill={showThermal ? "#334155" : "#475569"} opacity={showThermal ? 0.6 : 0.45} />
-            ))
+            [
+              { half: "TOP" as const, ys: [58, 74, 90, 106, 122] },
+              { half: "BOT" as const, ys: [158, 174, 190, 206, 222] },
+            ].map(({ half, ys }) => {
+              const stripId = `COL_${col}_${half}`;
+              const isStripHot = hoveredStrip === stripId;
+              return (
+                <g key={stripId}>
+                  {isStripHot && (
+                    <rect
+                      x={28 + col * 20}
+                      y={ys[0] - 5}
+                      width="12"
+                      height={ys[4] - ys[0] + 10}
+                      rx="5"
+                      fill="#10b981"
+                      fillOpacity="0.22"
+                      stroke="#10b981"
+                      strokeWidth="1.2"
+                      style={{ pointerEvents: "none" }}
+                    />
+                  )}
+                  {ys.map((ry, slotIdx) => {
+                    const pinId = `${stripId}@${slotIdx}`;
+                    return (
+                      <g
+                        key={pinId}
+                        transform={`translate(${34 + col * 20}, ${ry})`}
+                        className="cursor-crosshair"
+                        onMouseEnter={() => setHoveredStrip(stripId)}
+                        onMouseLeave={() => setHoveredStrip(null)}
+                        onClick={(e) => handlePinClick(e, "__breadboard__", pinId)}
+                      >
+                        <circle r="6.5" fill="transparent" />
+                        <rect
+                          x="-2.4"
+                          y="-2.4"
+                          width="4.8"
+                          height="4.8"
+                          rx="1.2"
+                          fill={isStripHot ? "#10b981" : showThermal ? "#334155" : "#475569"}
+                          opacity={isStripHot ? 1 : showThermal ? 0.6 : 0.5}
+                        />
+                      </g>
+                    );
+                  })}
+                </g>
+              );
+            })
           )}
           <text x="10" y="25" fill="#ef4444" fontSize="12" fontWeight="700">+</text>
           <text x="10" y="40" fill="#3b82f6" fontSize="12" fontWeight="700">−</text>
@@ -730,22 +882,52 @@ export function BreadboardCanvas({
                 </g>
               )}
 
-              {c.kind === "mcu" && (
-                <g>
-                  <rect x="-44" y="-62" width="88" height="124" rx="10" fill={kidsTheme ? "#0f766e" : "#181d27"} stroke={kidsTheme ? "#14b8a6" : "#475569"} strokeWidth="2" />
-                  <rect x="-26" y="-44" width="52" height="40" rx="4" fill="#cbd5e1" stroke="#64748b" />
-                  <text x="0" y="-20" textAnchor="middle" fill="#0f172a" fontSize="9" fontWeight="700" fontFamily="monospace">
-                    {c.label}
-                  </text>
-                  <rect x="-14" y="48" width="28" height="16" rx="3" fill="#94a3b8" />
-                  <circle cx="24" cy="24" r="4.5" fill={isSimulating ? "#22d3ee" : "#475569"} filter={isSimulating ? "url(#glowCyan)" : undefined} />
-                  {c.pins.map((p, i) => (
-                    <g key={p} transform={`translate(-44, ${-36 + i * 24})`}>
-                      <text x="8" y="3" fill="#e2e8f0" fontSize="8.5" fontFamily="monospace">{p}</text>
-                    </g>
-                  ))}
-                </g>
-              )}
+              {(c.kind === "mcu" || c.kind === "rpi_pico" || c.kind === "arduino_uno") && (() => {
+                const isPi = c.kind === "rpi_pico";
+                const isUno = c.kind === "arduino_uno";
+                const boardFill = isPi ? "#065f46" : isUno ? "#0e7490" : kidsTheme ? "#0f766e" : "#181d27";
+                const boardStroke = isPi ? "#10b981" : isUno ? "#22d3ee" : kidsTheme ? "#14b8a6" : "#475569";
+                const half = Math.ceil(c.pins.length / 2);
+                return (
+                  <g>
+                    <rect x="-44" y="-62" width="88" height="124" rx="10" fill={boardFill} stroke={boardStroke} strokeWidth="2.2" />
+                    {/* USB Port at Top or Bottom */}
+                    <rect x="-14" y={isPi ? -68 : 48} width="28" height="16" rx="3" fill="#cbd5e1" stroke="#64748b" />
+                    {/* Main Chip Silicon */}
+                    <rect x="-24" y="-22" width="48" height="40" rx="5" fill={isPi ? "#0f172a" : "#cbd5e1"} stroke="#64748b" />
+                    <text x="0" y="-4" textAnchor="middle" fill={isPi ? "#34d399" : "#0f172a"} fontSize="8.5" fontWeight="800" fontFamily="monospace">
+                      {isPi ? "RP2040" : isUno ? "ATmega" : "ESP32"}
+                    </text>
+                    <text x="0" y="9" textAnchor="middle" fill={isPi ? "#a7f3d0" : "#334155"} fontSize="7" fontFamily="monospace">
+                      {isPi ? "Pi Pico" : isUno ? "UNO 5V" : "S3 Core"}
+                    </text>
+                    {/* Power Status LED */}
+                    <circle cx="0" cy="34" r="4.5" fill={isSimulating ? "#22d3ee" : "#475569"} filter={isSimulating ? "url(#glowCyan)" : undefined} />
+                    {/* Clear Pin Labels on Left & Right Headers */}
+                    {c.pins.map((p, i) => {
+                      const off = getPinOffset(c, p);
+                      const isLeft = off.dx < 0;
+                      const showLabel = c.pins.length <= 4 || i < half || i >= half;
+                      return (
+                        showLabel && (
+                          <text
+                            key={p}
+                            x={isLeft ? -38 : 38}
+                            y={off.dy + 3}
+                            textAnchor={isLeft ? "start" : "end"}
+                            fill="#f1f5f9"
+                            fontSize="7.5"
+                            fontWeight="600"
+                            fontFamily="monospace"
+                          >
+                            {p}
+                          </text>
+                        )
+                      );
+                    })}
+                  </g>
+                );
+              })()}
 
               {/* === SENSORS === */}
               {c.kind === "ldr" && (
@@ -918,7 +1100,7 @@ export function BreadboardCanvas({
               {/* Component Label */}
               <text
                 x="0"
-                y={c.kind === "mcu" ? 78 : 44}
+                y={c.kind === "mcu" || c.kind === "rpi_pico" || c.kind === "arduino_uno" ? 78 : 44}
                 textAnchor="middle"
                 fill={kidsTheme ? "#334155" : "#cbd5e1"}
                 fontSize="10.5"
@@ -930,18 +1112,16 @@ export function BreadboardCanvas({
           );
         })}
 
-        {/* LAYER 4: Curved Color-Coded Jumper Wires (Rendered ABOVE component bodies so wires are always visible!) */}
+        {/* LAYER 4: Curved Color-Coded Jumper Wires (Supports both components and breadboard rails/holes!) */}
         {wires.map((w) => {
-          const fromC = compMap.get(w.fromComp);
-          const toC = compMap.get(w.toComp);
-          if (!fromC || !toC || fromC.placed === false || toC.placed === false) return null;
+          const p1 = resolvePinPos(w.fromComp, w.fromPin);
+          const p2 = resolvePinPos(w.toComp, w.toPin);
+          if (!p1 || !p2) return null;
 
-          const o1 = getPinOffset(fromC, w.fromPin);
-          const o2 = getPinOffset(toC, w.toPin);
-          const x1 = fromC.x + o1.dx;
-          const y1 = fromC.y + o1.dy;
-          const x2 = toC.x + o2.dx;
-          const y2 = toC.y + o2.dy;
+          const x1 = p1.x;
+          const y1 = p1.y;
+          const x2 = p2.x;
+          const y2 = p2.y;
 
           const midX = (x1 + x2) / 2;
           const curveLift = Math.abs(x2 - x1) > 120 ? -34 : -16;
@@ -1021,6 +1201,8 @@ export function BreadboardCanvas({
               c.kind === "battery_coin" ||
               c.kind === "battery_lipo" ||
               c.kind === "battery_9v";
+            const isBoardPart =
+              c.kind === "mcu" || c.kind === "rpi_pico" || c.kind === "arduino_uno";
 
             return (
               <g key={`pins-${c.id}`} transform={`translate(${c.x}, ${c.y})`}>
@@ -1030,7 +1212,13 @@ export function BreadboardCanvas({
                   const isActiveStart = wireStart?.compId === c.id && wireStart?.pin === p;
                   const isHovered = hoveredPin === pk;
                   const colors = getPinBadgeColor(p);
-                  const r = isActiveStart ? 8.5 : isHovered ? 8 : isPowerPart || wireMode || isSelected ? 6.5 : 5;
+                  const r = isActiveStart
+                    ? 8.5
+                    : isHovered
+                    ? 8
+                    : isPowerPart || isBoardPart || wireMode || isSelected
+                    ? 6.2
+                    : 5;
 
                   return (
                     <g

@@ -77,7 +77,9 @@ const PALETTE_ITEMS: PaletteItem[] = [
   { kind: "mosfet", category: "ICs", label: "MOSFET N-Ch", defaultVal: 40, unit: "V", pins: ["G", "D", "S"], badge: "POWER", params: { rdsOn: 0.45, maxPowerW: 1.8, rThetaJa: 36 } },
   { kind: "bjt", category: "ICs", label: "NPN 2N2222", defaultVal: 40, unit: "V", pins: ["B", "C", "E"], badge: "BJT" },
   { kind: "opamp", category: "ICs", label: "Op-Amp LM358", defaultVal: 5, unit: "V", pins: ["IN+", "IN-", "OUT"], badge: "ANALOG" },
-  { kind: "mcu", category: "ICs", label: "ESP32-S3 MCU", defaultVal: 3.3, unit: "V", pins: ["3V3", "PWM", "D8", "GND"], badge: "MCU", params: { pwmDuty: 62, pwmFreqHz: 1000 } },
+  { kind: "rpi_pico", category: "ICs", label: "Raspberry Pi Pico", defaultVal: 3.3, unit: "V", pins: ["3V3", "VBUS", "GP0", "GP2", "ADC0", "GND", "PWM", "D8", "SDA", "SCL"], badge: "RP2040", params: { pwmDuty: 62, pwmFreqHz: 1000 } },
+  { kind: "arduino_uno", category: "ICs", label: "Arduino Uno", defaultVal: 5.0, unit: "V", pins: ["5V", "3V3", "A0", "GND", "PWM", "D8", "SDA", "SCL"], badge: "AVR 5V", params: { pwmDuty: 50, pwmFreqHz: 980 } },
+  { kind: "mcu", category: "ICs", label: "ESP32-S3 MCU", defaultVal: 3.3, unit: "V", pins: ["3V3", "5V", "ADC0", "GND", "PWM", "D8", "SDA", "SCL"], badge: "ESP32", params: { pwmDuty: 62, pwmFreqHz: 1000 } },
 
   // Sensors
   { kind: "ldr", category: "Sensors", label: "Light LDR", defaultVal: 1000, unit: "Ω", pins: ["A", "B"], badge: "LUX" },
@@ -316,7 +318,10 @@ export function FluxBenchApp() {
     [wires, selectedWireId]
   );
 
-  const mcuComp = useMemo(() => components.find((c) => c.kind === "mcu"), [components]);
+  const mcuComp = useMemo(
+    () => components.find((c) => c.kind === "mcu" || c.kind === "rpi_pico" || c.kind === "arduino_uno"),
+    [components]
+  );
   const vsourceComp = useMemo(
     () => components.find((c) => isBatteryOrSource(c.kind)),
     [components]
@@ -1047,7 +1052,9 @@ export function FluxBenchApp() {
                       </label>
                     )}
 
-                    {selectedComp.kind === "mcu" && (
+                    {(selectedComp.kind === "mcu" ||
+                      selectedComp.kind === "rpi_pico" ||
+                      selectedComp.kind === "arduino_uno") && (
                       <label className="block space-y-1 font-mono">
                         <div className="flex justify-between text-slate-400">
                           <span>PWM Duty Cycle</span>

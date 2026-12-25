@@ -25,6 +25,8 @@ export type ComponentKind =
   | "switch"
   | "button"
   | "mcu"
+  | "rpi_pico"
+  | "arduino_uno"
   | "ldr"
   | "temp_sensor"
   | "ultrasonic"

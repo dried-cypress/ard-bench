@@ -80,7 +80,12 @@ function solveLinearSystem(A: number[][], b: number[]): number[] {
 }
 
 function pinKey(compId: string, pin: string): string {
-  return `${compId}:${pin}`;
+  const netPin = compId === "__breadboard__" ? pin.split("@")[0] : pin;
+  return `${compId}:${netPin}`;
+}
+
+export function isMcuKind(kind: CircuitComponent["kind"]): boolean {
+  return kind === "mcu" || kind === "rpi_pico" || kind === "arduino_uno";
 }
 
 export function isBatteryOrSource(kind: CircuitComponent["kind"]): boolean {
@@ -110,7 +115,9 @@ export function runCircuitSimulation(
   }
 
   for (const w of wires) {
-    if (compMap.has(w.fromComp) && compMap.has(w.toComp)) {
+    const fromValid = w.fromComp === "__breadboard__" || compMap.has(w.fromComp);
+    const toValid = w.toComp === "__breadboard__" || compMap.has(w.toComp);
+    if (fromValid && toValid) {
       ds.union(pinKey(w.fromComp, w.fromPin), pinKey(w.toComp, w.toPin));
     }
   }
@@ -140,6 +147,10 @@ export function runCircuitSimulation(
     for (const p of c.pins) {
       allRoots.add(ds.find(pinKey(c.id, p)));
     }
+  }
+  for (const w of wires) {
+    if (w.fromComp === "__breadboard__") allRoots.add(ds.find(pinKey(w.fromComp, w.fromPin)));
+    if (w.toComp === "__breadboard__") allRoots.add(ds.find(pinKey(w.toComp, w.toPin)));
   }
   for (const r of allRoots) {
     if (r !== gndRoot) {
@@ -205,20 +216,29 @@ export function runCircuitSimulation(
         voltage: vOut,
         esr: 50,
       });
-    } else if (c.kind === "mcu") {
-      const vccPin = c.pins.includes("3V3") ? "3V3" : c.pins.includes("5V") ? "5V" : null;
+    } else if (isMcuKind(c.kind)) {
       const gndPin = c.pins.includes("GND") ? "GND" : c.pins[c.pins.length - 1];
-      const railV = (c.value || 3.3) * Math.min(1.02, batteryFactor);
+      const railV = (c.value || (c.kind === "arduino_uno" ? 5.0 : 3.3)) * Math.min(1.02, batteryFactor);
       primarySupplyV = Math.max(primarySupplyV, railV);
       primaryPwmDuty = c.params?.pwmDuty ?? 62;
       primaryPwmFreqHz = c.params?.pwmFreqHz ?? 1000;
 
-      if (vccPin) {
+      if (c.pins.includes("3V3")) {
         vBranches.push({
           compId: `${c.id}_rail`,
-          posNet: ds.find(pinKey(c.id, vccPin)),
+          posNet: ds.find(pinKey(c.id, "3V3")),
           negNet: ds.find(pinKey(c.id, gndPin)),
-          voltage: railV,
+          voltage: 3.3 * Math.min(1.02, batteryFactor),
+          esr: 0.12,
+        });
+      }
+      if (c.pins.includes("5V") || c.pins.includes("VBUS")) {
+        const p5 = c.pins.includes("5V") ? "5V" : "VBUS";
+        vBranches.push({
+          compId: `${c.id}_rail5v`,
+          posNet: ds.find(pinKey(c.id, p5)),
+          negNet: ds.find(pinKey(c.id, gndPin)),
+          voltage: 5.0 * Math.min(1.02, batteryFactor),
           esr: 0.12,
         });
       }
@@ -228,6 +248,16 @@ export function runCircuitSimulation(
           posNet: ds.find(pinKey(c.id, "PWM")),
           negNet: ds.find(pinKey(c.id, gndPin)),
           voltage: railV * (primaryPwmDuty / 100),
+          esr: 25,
+        });
+      }
+      if (c.pins.includes("GP0") || c.pins.includes("GP2")) {
+        const gp = c.pins.includes("GP0") ? "GP0" : "GP2";
+        vBranches.push({
+          compId: `${c.id}_${gp}`,
+          posNet: ds.find(pinKey(c.id, gp)),
+          negNet: ds.find(pinKey(c.id, gndPin)),
+          voltage: railV,
           esr: 25,
         });
       }
@@ -610,8 +640,10 @@ export function runCircuitSimulation(
       totalCurrentA += currentA;
       totalPowerW += powerW;
       stateLabel = `${vDrop.toFixed(2)} V / ${(currentA * 1000).toFixed(0)} mA`;
-    } else if (c.kind === "mcu") {
-      const idx = vBranches.findIndex((vb) => vb.compId === `${c.id}_rail`);
+    } else if (isMcuKind(c.kind)) {
+      const idx = vBranches.findIndex(
+        (vb) => vb.compId === `${c.id}_rail` || vb.compId === `${c.id}_rail5v`
+      );
       const railI = idx >= 0 ? Math.abs(branchI[idx]) : 0.045;
       currentA = railI + 0.038;
       powerW = (c.value || 3.3) * currentA;

@@ -152,7 +152,7 @@ export function SchematicCodeView({
               const st = telemetry.componentStats[c.id];
               return (
                 <g key={`sch-c-${c.id}`} transform={`translate(${c.schX}, ${c.schY})`}>
-                  {c.kind === "mcu" && (
+                  {(c.kind === "mcu" || c.kind === "rpi_pico" || c.kind === "arduino_uno") && (
                     <g>
                       <rect x="-48" y="-44" width="96" height="88" rx="6" fill="#131a28" stroke="#38bdf8" strokeWidth="1.8" />
                       <text x="0" y="-8" textAnchor="middle" fill="#f1f5f9" fontSize="10" fontWeight="700" fontFamily="monospace">
@@ -282,6 +282,8 @@ export function SchematicCodeView({
 
                   {![
                     "mcu",
+                    "rpi_pico",
+                    "arduino_uno",
                     "resistor",
                     "capacitor",
                     "inductor",
