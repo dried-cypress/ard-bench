@@ -1,6 +1,10 @@
+import {
+  EXTRA_ACADEMY_GALLERY_CARDS,
+  EXTRA_ACADEMY_PRESETS,
+} from "./extraAcademyCourses";
 import type { CircuitProject } from "./types";
 
-export const CIRCUIT_PRESETS: CircuitProject[] = [
+const BASE_CIRCUIT_PRESETS: CircuitProject[] = [
   {
     id: "esp32-pwm-workbench",
     name: "ESP32-S3 PWM & OLED Controller",
@@ -908,7 +912,13 @@ while True:
   },
 ];
 
+export const CIRCUIT_PRESETS: CircuitProject[] = [
+  ...BASE_CIRCUIT_PRESETS,
+  ...EXTRA_ACADEMY_PRESETS,
+];
+
 export const KIDS_GALLERY_CARDS = [
+  ...EXTRA_ACADEMY_GALLERY_CARDS,
   {
     id: "laser-tripwire-quest",
     title: "Laser Tripwire Alarm",

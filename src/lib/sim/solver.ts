@@ -629,8 +629,9 @@ export function runCircuitSimulation(
         }
       } else if (c.kind === "motor" && p0 && p1) {
         stampResistor(p0, p1, c.params?.coilOhms ?? 11.5);
-      } else if (c.kind === "servo" && p0 && p1) {
-        stampResistor(p0, p1, 45);
+      } else if (c.kind === "servo" && p0) {
+        const gNet = c.pins.includes("GND") ? ds.find(pinKey(c.id, "GND")) : p1;
+        if (gNet) stampResistor(p0, gNet, 45);
       } else if (c.kind === "buzzer" && p0 && p1) {
         stampResistor(p0, p1, c.params?.coilOhms ?? 180);
       } else if (
@@ -639,10 +640,10 @@ export function runCircuitSimulation(
           c.kind === "led_matrix" ||
           c.kind === "neopixel" ||
           c.kind === "seven_seg") &&
-        p0 &&
-        p1
+        p0
       ) {
-        stampResistor(p0, p1, c.kind === "neopixel" ? 95 : 165);
+        const gNet = c.pins.includes("GND") ? ds.find(pinKey(c.id, "GND")) : p1;
+        if (gNet) stampResistor(p0, gNet, c.kind === "neopixel" ? 95 : 165);
       } else if (
         (c.kind === "ultrasonic" ||
           c.kind === "temp_sensor" ||
@@ -650,10 +651,10 @@ export function runCircuitSimulation(
           c.kind === "sound_sensor" ||
           c.kind === "joystick" ||
           c.kind === "keypad") &&
-        p0 &&
-        p1
+        p0
       ) {
-        stampResistor(p0, p1, 350);
+        const gNet = c.pins.includes("GND") ? ds.find(pinKey(c.id, "GND")) : p1;
+        if (gNet) stampResistor(p0, gNet, 350);
       }
     }
 
@@ -856,9 +857,10 @@ export function runCircuitSimulation(
     } else if (c.kind === "keypad") {
       stateLabel = `KEY: ${c.params?.lastKey ?? "#"}`;
     } else if (c.kind === "ultrasonic") {
+      const vPwr = c.pins.includes("GND") ? Math.abs(v0 - getSolvedNetV(ds.find(pinKey(c.id, "GND")))) : vDrop;
       const dist = c.params?.distanceCm ?? 42;
-      currentA = vDrop > 2.5 ? 0.015 : 0;
-      litIntensity = vDrop > 2.5 ? 1 : 0;
+      currentA = vPwr > 2.5 ? 0.015 : 0;
+      litIntensity = vPwr > 2.5 ? 1 : 0;
       stateLabel = litIntensity > 0 ? `${dist} cm` : "NO PWR";
     } else if (c.kind === "moisture") {
       const ohms = Math.max(1000, 45_000 - (env.soilMoisturePct / 100) * 43_000);
@@ -957,8 +959,9 @@ export function runCircuitSimulation(
       litIntensity = Math.min(1, currentA / 0.9);
       stateLabel = `${Math.round(litIntensity * 2400)} RPM`;
     } else if (c.kind === "servo") {
-      currentA = vDrop > 2.5 ? 0.08 : 0;
-      litIntensity = vDrop > 2.5 ? 1 : 0;
+      const vPwr = c.pins.includes("GND") ? Math.abs(v0 - getSolvedNetV(ds.find(pinKey(c.id, "GND")))) : vDrop;
+      currentA = vPwr > 2.5 ? 0.08 : 0;
+      litIntensity = vPwr > 2.5 ? 1 : 0;
       const joy = activeComponents.find((x) => x.kind === "joystick");
       const angleSource = joy
         ? (((joy.params?.joystickX ?? 0) + 100) / 200) * 180
@@ -988,10 +991,11 @@ export function runCircuitSimulation(
       c.kind === "neopixel" ||
       c.kind === "seven_seg"
     ) {
+      const vPwr = c.pins.includes("GND") ? Math.abs(v0 - getSolvedNetV(ds.find(pinKey(c.id, "GND")))) : vDrop;
       const loadR = c.kind === "neopixel" ? 95 : 165;
-      currentA = vDrop > 2.0 ? vDrop / loadR : 0;
-      powerW = vDrop * currentA;
-      litIntensity = vDrop > 2.0 ? 1 : 0;
+      currentA = vPwr > 2.0 ? vPwr / loadR : 0;
+      powerW = vPwr * currentA;
+      litIntensity = vPwr > 2.0 ? 1 : 0;
       stateLabel = litIntensity > 0 ? `${(currentA * 1000).toFixed(0)}mA ON` : "NO PWR";
     } else if (isBatteryOrSource(c.kind)) {
       const idx = vBranches.findIndex((vb) => vb.compId === c.id);

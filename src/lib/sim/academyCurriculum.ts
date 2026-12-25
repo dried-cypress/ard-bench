@@ -1,4 +1,5 @@
 import { canAutoPlugIntoBreadboard, findPluggedBreadboardHole, getPinOffset } from "./breadboard";
+import { EXTRA_ACADEMY_CURRICULUM } from "./extraAcademyCourses";
 import { isBatteryOrSource, isMcuKind } from "./solver";
 import type {
   CircuitComponent,
@@ -82,7 +83,7 @@ function hasLitLed(ctx: AcademyCheckContext): boolean {
   );
 }
 
-export const ACADEMY_CURRICULUM: Record<string, AcademyBuildStep[]> = {
+const BASE_ACADEMY_CURRICULUM: Record<string, AcademyBuildStep[]> = {
   "traffic-light-quest": [
     {
       id: "tl-1",
@@ -439,4 +440,9 @@ export const ACADEMY_CURRICULUM: Record<string, AcademyBuildStep[]> = {
         hasLitLed(ctx),
     },
   ],
+};
+
+export const ACADEMY_CURRICULUM: Record<string, AcademyBuildStep[]> = {
+  ...BASE_ACADEMY_CURRICULUM,
+  ...EXTRA_ACADEMY_CURRICULUM,
 };

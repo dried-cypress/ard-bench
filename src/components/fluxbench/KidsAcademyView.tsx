@@ -306,22 +306,22 @@ export function KidsAcademyView({
             </p>
             <div className="flex flex-wrap gap-3 pt-1">
               <button
-                onClick={() => startQuest("traffic-light-quest")}
+                onClick={() => startQuest("solar-sunbeam-lamp")}
                 className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm shadow cursor-pointer"
               >
-                🚦 Start Starter Quest: Traffic Light
+                ☀️ Start Solar Panel Quest
               </button>
               <button
-                onClick={() => startQuest("laser-tripwire-quest")}
+                onClick={() => startQuest("car-headlight-delay")}
                 className="px-4 py-2.5 rounded-xl bg-white text-teal-800 hover:bg-teal-50 font-bold text-sm shadow cursor-pointer"
               >
-                🚨 Build Laser Alarm
+                🚗 Car Headlight Delay
               </button>
               <button
-                onClick={() => startQuest("banana-piano-quest")}
+                onClick={() => startQuest("traffic-light-quest")}
                 className="px-4 py-2.5 rounded-xl bg-white/20 hover:bg-white/30 border border-white/40 text-white font-semibold text-sm cursor-pointer"
               >
-                🍌 Build Banana Piano
+                🚦 Traffic Light
               </button>
               <button
                 onClick={onLaunchMcp}
@@ -353,7 +353,7 @@ export function KidsAcademyView({
                     : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
                 }`}
               >
-                {f === "All" ? "All 6 Courses" : f}
+                {f === "All" ? `All ${KIDS_GALLERY_CARDS.length} Courses` : f}
               </button>
             ))}
           </div>
@@ -410,6 +410,15 @@ export function KidsAcademyView({
   const isSmartPlant = activeProject.id === "smart-plant-mcp";
   const isTraffic = activeProject.id === "traffic-light-quest";
   const isThermalQuest = activeProject.id === "buck-thermal-lab";
+  const hasSolar =
+    activeProject.id.startsWith("solar-") || components.some((c) => c.kind === "solar_panel");
+  const micComp = components.find((c) => c.kind === "sound_sensor");
+  const pirComp = components.find((c) => c.kind === "pir_sensor");
+  const joyComp = components.find((c) => c.kind === "joystick");
+  const btnComp = components.find((c) => c.kind === "button");
+  const delayComp = components.find((c) => c.kind === "delay_timer");
+  const ultraComp = components.find((c) => c.kind === "ultrasonic");
+  const matrixComp = components.find((c) => c.kind === "led_matrix");
 
   const dynamicPython = activeProject.firmwarePython.replace(
     /300|35/g,
@@ -860,6 +869,134 @@ export function KidsAcademyView({
                     <span className="font-mono font-bold text-amber-700">
                       {telemetry.supplyVoltageV.toFixed(1)}V • {hottestTemp.toFixed(0)}°C
                     </span>
+                  </div>
+                )}
+
+                {hasSolar && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-600">☀️ Sunlight:</span>
+                    <input
+                      type="range"
+                      min="0"
+                      max="1000"
+                      step="10"
+                      value={env.lightLux}
+                      onChange={(e) => onChangeEnv({ lightLux: Number(e.target.value) })}
+                      className="w-24 accent-amber-500 cursor-pointer"
+                    />
+                    <span className="font-mono font-bold text-amber-700">
+                      {Math.round(env.lightLux)} lx
+                    </span>
+                  </div>
+                )}
+
+                {micComp && (
+                  <button
+                    onClick={() =>
+                      onUpdateCompParam(micComp.id, { soundClap: !micComp.params?.soundClap })
+                    }
+                    className={`px-2.5 py-1 rounded-full font-bold text-[11px] cursor-pointer ${
+                      micComp.params?.soundClap
+                        ? "bg-amber-400 text-slate-950"
+                        : "bg-violet-100 hover:bg-violet-200 text-violet-800 border border-violet-300"
+                    }`}
+                  >
+                    {micComp.params?.soundClap ? "👏 CLAP ON!" : "👏 Clap!"}
+                  </button>
+                )}
+
+                {pirComp && (
+                  <button
+                    onClick={() =>
+                      onUpdateCompParam(pirComp.id, {
+                        motionDetected: !pirComp.params?.motionDetected,
+                      })
+                    }
+                    className={`px-2.5 py-1 rounded-full font-bold text-[11px] cursor-pointer ${
+                      pirComp.params?.motionDetected
+                        ? "bg-rose-500 text-white"
+                        : "bg-teal-100 hover:bg-teal-200 text-teal-800 border border-teal-300"
+                    }`}
+                  >
+                    {pirComp.params?.motionDetected ? "🚨 MOTION!" : "👋 Trigger Motion"}
+                  </button>
+                )}
+
+                {joyComp && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-600">🕹️ Joystick X:</span>
+                    <input
+                      type="range"
+                      min="-100"
+                      max="100"
+                      value={joyComp.params?.joystickX ?? 0}
+                      onChange={(e) =>
+                        onUpdateCompParam(joyComp.id, { joystickX: Number(e.target.value) })
+                      }
+                      className="w-24 accent-sky-600 cursor-pointer"
+                    />
+                    <span className="font-mono font-bold text-sky-700">
+                      {joyComp.params?.joystickX ?? 0}%
+                    </span>
+                  </div>
+                )}
+
+                {btnComp && !isBananaPiano && (
+                  <button
+                    onClick={() => onToggleInteractive(btnComp.id)}
+                    className={`px-2.5 py-1 rounded-full font-bold text-[11px] cursor-pointer ${
+                      btnComp.params?.pressed
+                        ? "bg-rose-500 text-white"
+                        : "bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300"
+                    }`}
+                  >
+                    {btnComp.params?.pressed ? "● Button PRESSED" : "○ Press Button"}
+                  </button>
+                )}
+
+                {delayComp && (
+                  <button
+                    onClick={() => onToggleInteractive(delayComp.id)}
+                    className="px-2.5 py-1 rounded-full bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 font-bold text-[11px] cursor-pointer"
+                  >
+                    ⏱️ Trigger Delay Timer
+                  </button>
+                )}
+
+                {ultraComp && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-600">📡 Distance:</span>
+                    <input
+                      type="range"
+                      min="5"
+                      max="150"
+                      value={ultraComp.params?.distanceCm ?? 42}
+                      onChange={(e) =>
+                        onUpdateCompParam(ultraComp.id, { distanceCm: Number(e.target.value) })
+                      }
+                      className="w-24 accent-indigo-600 cursor-pointer"
+                    />
+                    <span className="font-mono font-bold text-indigo-700">
+                      {ultraComp.params?.distanceCm ?? 42} cm
+                    </span>
+                  </div>
+                )}
+
+                {matrixComp && (
+                  <div className="flex items-center gap-1">
+                    {(["smile", "heart", "wave"] as const).map((pat) => (
+                      <button
+                        key={pat}
+                        onClick={() => onUpdateCompParam(matrixComp.id, { matrixPattern: pat })}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize cursor-pointer ${
+                          (matrixComp.params?.matrixPattern ?? "smile") === pat
+                            ? "bg-rose-500 text-white"
+                            : "bg-slate-100 text-slate-700 border border-slate-200"
+                        }`}
+                      >
+                        {pat}
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>
