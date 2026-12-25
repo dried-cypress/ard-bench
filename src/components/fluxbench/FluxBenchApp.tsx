@@ -2384,6 +2384,12 @@ export function FluxBenchApp() {
             telemetry={telemetry}
             env={env}
             isSimulating={isSimulating}
+            authUser={authUser}
+            onRequireAuth={() => {
+              setAuthModalTab("login");
+              setAuthModalOpen(true);
+            }}
+            onOpenCloudLibrary={() => setSavedModalOpen(true)}
             onApplyAiPatch={handleApplyAiPatch}
             onAcceptAiDiff={handleAcceptAiDiff}
             onRevertAiDiff={handleRevertAiDiff}

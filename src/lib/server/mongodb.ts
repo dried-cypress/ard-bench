@@ -32,6 +32,16 @@ export interface SimulationDoc {
   updatedAt: Date;
 }
 
+export interface ApiKeyDoc {
+  _id?: ObjectId;
+  userId: string;
+  name: string;
+  prefix: string;
+  keyHash: string;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+}
+
 declare global {
   // eslint-disable-next-line no-var
   var __fluxbenchMongoPromise: Promise<MongoClient> | undefined;
@@ -70,4 +80,9 @@ export async function getUsersCollection(): Promise<Collection<UserDoc>> {
 export async function getSimulationsCollection(): Promise<Collection<SimulationDoc>> {
   const db = await getDb();
   return db.collection<SimulationDoc>("simulations");
+}
+
+export async function getApiKeysCollection(): Promise<Collection<ApiKeyDoc>> {
+  const db = await getDb();
+  return db.collection<ApiKeyDoc>("api_keys");
 }
