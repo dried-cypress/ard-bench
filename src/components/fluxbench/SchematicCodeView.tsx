@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import type {
   CircuitComponent,
   CircuitWire,
@@ -40,11 +40,60 @@ export function SchematicCodeView({
   const [lang, setLang] = useState<"cpp" | "python">("cpp");
   const [breakpointLine, setBreakpointLine] = useState<number>(8);
   const [activeLine, setActiveLine] = useState<number>(8);
+  const [highlightedPin, setHighlightedPin] = useState<string>("GPIO4");
+  const plotterRef = useRef<HTMLCanvasElement | null>(null);
 
   const compMap = useMemo(
     () => new Map(components.map((c) => [c.id, c])),
     [components]
   );
+
+  // Live Serial Plotter <canvas>
+  useEffect(() => {
+    const canvas = plotterRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    const w = rect.width;
+    const h = rect.height;
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(0, (h / 4) * i);
+      ctx.lineTo(w, (h / 4) * i);
+      ctx.stroke();
+    }
+
+    const drawTrace = (arr: number[], color: string, maxV: number) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      arr.forEach((v, i) => {
+        const x = (i / Math.max(1, arr.length - 1)) * w;
+        const y = h - 10 - (Math.min(maxV, Math.max(0, v)) / maxV) * (h - 20);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    };
+
+    const vmax = Math.max(3.6, telemetry.supplyVoltageV * 1.15);
+    drawTrace(telemetry.waveforms.ch1Pwm, "#22d3ee", vmax);
+    drawTrace(telemetry.waveforms.ch2Analog, "#10b981", vmax);
+
+    ctx.restore();
+  }, [telemetry]);
 
   const codeText = lang === "cpp" ? firmwareCpp : firmwarePython;
   const codeLines = codeText.split("\n");
@@ -61,7 +110,7 @@ export function SchematicCodeView({
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div>
             <span className="font-semibold text-slate-100">Synchronized SPICE Schematic</span>
-            <span className="ml-2 text-slate-400 font-mono">bi-directional netlist</span>
+            <span className="ml-2 text-slate-400 font-mono">IEEE Symbols • Live Nets</span>
           </div>
           <span className="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 font-mono text-[11px]">
             Clock: {simClockSec.toFixed(3)} s
@@ -69,68 +118,143 @@ export function SchematicCodeView({
         </div>
 
         <div className="rounded-xl bg-[#0b0e14] border border-[#232938] dot-grid overflow-hidden flex-1">
-          <svg viewBox="0 0 640 380" className="w-full h-full min-h-[340px]">
+          <svg viewBox="0 0 640 380" className="w-full h-full min-h-[360px]">
             {/* Orthogonal Schematic Nets */}
             {wires.map((w) => {
               const c1 = compMap.get(w.fromComp);
               const c2 = compMap.get(w.toComp);
               if (!c1 || !c2 || c1.placed === false || c2.placed === false) return null;
-              const isHighlighted = w.netName === "PWM_GATE" || w.highlightedByAi;
+              const isHighlighted =
+                (highlightedPin === "GPIO4" && w.netName === "PWM_GATE") ||
+                (highlightedPin === "ADC0" && w.netName === "ADC0") ||
+                w.highlightedByAi;
               const d = `M ${c1.schX} ${c1.schY} L ${c2.schX} ${c1.schY} L ${c2.schX} ${c2.schY}`;
               return (
                 <g key={`sch-${w.id}`}>
+                  {isHighlighted && (
+                    <path d={d} fill="none" stroke="#22d3ee" strokeWidth="6" opacity="0.22" />
+                  )}
                   <path
                     d={d}
                     fill="none"
                     stroke={isHighlighted ? "#22d3ee" : "#38bdf8"}
-                    strokeWidth={isHighlighted ? 2.8 : 1.7}
-                    opacity={isHighlighted ? 1 : 0.6}
+                    strokeWidth={isHighlighted ? 2.6 : 1.5}
+                    opacity={isHighlighted ? 1 : 0.55}
                   />
                   <circle cx={c2.schX} cy={c1.schY} r="2.5" fill="#22d3ee" />
                 </g>
               );
             })}
 
-            {/* Crisp Schematic Symbols + Live Operating Point Badges */}
+            {/* Authentic IEEE Electronic Schematic Symbols */}
             {components.map((c) => {
               if (c.placed === false) return null;
               const st = telemetry.componentStats[c.id];
               return (
                 <g key={`sch-c-${c.id}`} transform={`translate(${c.schX}, ${c.schY})`}>
-                  {c.kind === "mcu" ? (
+                  {c.kind === "mcu" && (
                     <g>
-                      <rect x="-46" y="-42" width="92" height="84" rx="6" fill="#161d2b" stroke="#38bdf8" strokeWidth="1.8" />
-                      <text x="0" y="-6" textAnchor="middle" fill="#f1f5f9" fontSize="10" fontWeight="700" fontFamily="monospace">
+                      <rect x="-48" y="-44" width="96" height="88" rx="6" fill="#131a28" stroke="#38bdf8" strokeWidth="1.8" />
+                      <text x="0" y="-8" textAnchor="middle" fill="#f1f5f9" fontSize="10" fontWeight="700" fontFamily="monospace">
                         {c.label}
                       </text>
                       <text x="0" y="10" textAnchor="middle" fill="#22d3ee" fontSize="8.5" fontFamily="monospace">
                         {st?.stateLabel ?? "MCU"}
                       </text>
                     </g>
-                  ) : c.kind === "resistor" ? (
+                  )}
+
+                  {c.kind === "resistor" && (
                     <g>
-                      <rect x="-24" y="-10" width="48" height="20" rx="3" fill="#0f172a" stroke="#cbd5e1" strokeWidth="1.6" />
-                      <path d="M -18 0 L -12 -6 L -6 6 L 0 -6 L 6 6 L 12 -6 L 18 0" fill="none" stroke="#38bdf8" strokeWidth="1.6" />
+                      <rect x="-24" y="-10" width="48" height="20" fill="#0b0e14" />
+                      <path
+                        d="M -24 0 L -16 0 L -12 -8 L -6 8 L 0 -8 L 6 8 L 12 -8 L 16 0 L 24 0"
+                        fill="none"
+                        stroke="#38bdf8"
+                        strokeWidth="2"
+                      />
                     </g>
-                  ) : c.kind === "ground" ? (
+                  )}
+
+                  {c.kind === "capacitor" && (
+                    <g>
+                      <rect x="-18" y="-14" width="36" height="28" fill="#0b0e14" />
+                      <line x1="-22" y1="0" x2="-5" y2="0" stroke="#38bdf8" strokeWidth="1.8" />
+                      <line x1="-5" y1="-13" x2="-5" y2="13" stroke="#22d3ee" strokeWidth="2.4" />
+                      <line x1="5" y1="-13" x2="5" y2="13" stroke="#22d3ee" strokeWidth="2.4" />
+                      <line x1="5" y1="0" x2="22" y2="0" stroke="#38bdf8" strokeWidth="1.8" />
+                    </g>
+                  )}
+
+                  {c.kind === "inductor" && (
+                    <g>
+                      <rect x="-24" y="-12" width="48" height="24" fill="#0b0e14" />
+                      <path
+                        d="M -24 0 Q -18 -14, -12 0 Q -6 -14, 0 0 Q 6 -14, 12 0 Q 18 -14, 24 0"
+                        fill="none"
+                        stroke="#f59e0b"
+                        strokeWidth="2"
+                      />
+                    </g>
+                  )}
+
+                  {c.kind === "led" && (
+                    <g>
+                      <rect x="-18" y="-14" width="36" height="28" fill="#0b0e14" />
+                      <polygon
+                        points="-10,-10 -10,10 10,0"
+                        fill={st && st.litIntensity > 0.2 ? "#10b981" : "none"}
+                        stroke="#34d399"
+                        strokeWidth="1.8"
+                      />
+                      <line x1="10" y1="-10" x2="10" y2="10" stroke="#34d399" strokeWidth="2" />
+                      <line x1="-2" y1="-12" x2="5" y2="-19" stroke="#fde047" strokeWidth="1.3" />
+                      <line x1="5" y1="-10" x2="12" y2="-17" stroke="#fde047" strokeWidth="1.3" />
+                    </g>
+                  )}
+
+                  {c.kind === "mosfet" && (
+                    <g>
+                      <circle r="20" fill="#111827" stroke={st?.soaWarning ? "#f59e0b" : "#38bdf8"} strokeWidth="1.6" />
+                      <line x1="-10" y1="-10" x2="-10" y2="10" stroke="#e2e8f0" strokeWidth="2" />
+                      <line x1="-4" y1="-11" x2="-4" y2="11" stroke="#22d3ee" strokeWidth="2" strokeDasharray="5 3" />
+                      <line x1="-4" y1="-8" x2="12" y2="-8" stroke="#e2e8f0" strokeWidth="1.6" />
+                      <line x1="-4" y1="8" x2="12" y2="8" stroke="#e2e8f0" strokeWidth="1.6" />
+                      <line x1="-18" y1="0" x2="-10" y2="0" stroke="#f59e0b" strokeWidth="1.8" />
+                    </g>
+                  )}
+
+                  {c.kind === "vsource" && (
+                    <g>
+                      <circle r="19" fill="#111827" stroke="#22d3ee" strokeWidth="2" />
+                      <text x="0" y="-3" textAnchor="middle" fill="#22d3ee" fontSize="12" fontWeight="700">+</text>
+                      <text x="0" y="12" textAnchor="middle" fill="#94a3b8" fontSize="12" fontWeight="700">−</text>
+                    </g>
+                  )}
+
+                  {c.kind === "ground" && (
                     <g>
                       <line x1="0" y1="-10" x2="0" y2="0" stroke="#94a3b8" strokeWidth="2" />
-                      <line x1="-12" y1="0" x2="12" y2="0" stroke="#94a3b8" strokeWidth="2" />
-                      <line x1="-7" y1="5" x2="7" y2="5" stroke="#94a3b8" strokeWidth="2" />
+                      <line x1="-13" y1="0" x2="13" y2="0" stroke="#94a3b8" strokeWidth="2" />
+                      <line x1="-8" y1="5" x2="8" y2="5" stroke="#94a3b8" strokeWidth="2" />
                       <line x1="-3" y1="10" x2="3" y2="10" stroke="#94a3b8" strokeWidth="2" />
                     </g>
-                  ) : (
+                  )}
+
+                  {!["mcu", "resistor", "capacitor", "inductor", "led", "mosfet", "vsource", "ground"].includes(
+                    c.kind
+                  ) && (
                     <g>
-                      <circle r="18" fill="#111827" stroke={st?.soaWarning ? "#f59e0b" : "#64748b"} strokeWidth="1.8" />
-                      <text x="0" y="4" textAnchor="middle" fill="#e2e8f0" fontSize="9" fontFamily="monospace" fontWeight="700">
-                        {c.kind.toUpperCase().slice(0, 4)}
+                      <rect x="-24" y="-14" width="48" height="28" rx="6" fill="#111827" stroke="#64748b" strokeWidth="1.6" />
+                      <text x="0" y="4" textAnchor="middle" fill="#e2e8f0" fontSize="8.5" fontFamily="monospace" fontWeight="700">
+                        {c.kind.toUpperCase().slice(0, 5)}
                       </text>
                     </g>
                   )}
 
                   <text
                     x="0"
-                    y={c.kind === "mcu" ? 56 : 30}
+                    y={c.kind === "mcu" ? 56 : 31}
                     textAnchor="middle"
                     fill="#94a3b8"
                     fontSize="9.5"
@@ -140,8 +264,8 @@ export function SchematicCodeView({
                   </text>
 
                   {st && c.kind !== "ground" && (
-                    <g transform={`translate(0, ${c.kind === "mcu" ? -54 : -28})`}>
-                      <rect x="-34" y="-9" width="68" height="16" rx="4" fill="#0d2538" stroke="#22d3ee" strokeWidth="0.9" />
+                    <g transform={`translate(0, ${c.kind === "mcu" ? -56 : -28})`}>
+                      <rect x="-36" y="-9" width="72" height="16" rx="4" fill="#0d2538" stroke="#22d3ee" strokeWidth="0.9" />
                       <text x="0" y="2" textAnchor="middle" fill="#67e8f9" fontSize="8.5" fontFamily="monospace">
                         {st.nodeVPos.toFixed(2)}V • {(st.currentA * 1000).toFixed(0)}mA
                       </text>
@@ -154,9 +278,8 @@ export function SchematicCodeView({
         </div>
       </section>
 
-      {/* Right Half: Firmware Editor + Breakpoint Debugger + MCU Live State */}
+      {/* Right Half: Code Editor + Breakpoint Debugger + MCU Live State & Serial Plotter */}
       <section className="lg:col-span-6 flex flex-col gap-3">
-        {/* Code Editor Card */}
         <div className="rounded-2xl bg-[#141821] border border-[#262c3a] p-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="inline-flex rounded-lg bg-[#0d1017] border border-[#262c3a] p-0.5 font-mono">
@@ -203,7 +326,6 @@ export function SchematicCodeView({
             </div>
           </div>
 
-          {/* Interactive Breakpoint Gutter + Editable Code */}
           <div className="rounded-xl bg-[#0a0d13] border border-[#232938] p-2.5 font-mono text-xs overflow-x-auto space-y-0.5">
             {codeLines.map((line, i) => {
               const ln = i + 1;
@@ -243,47 +365,65 @@ export function SchematicCodeView({
           </details>
         </div>
 
-        {/* Live MCU Pin State & Watch Inspector */}
+        {/* Live MCU Pin State Inspector + Real Scrolling Serial Plotter */}
         <div className="rounded-2xl bg-[#141821] border border-[#262c3a] p-3.5 space-y-3">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-slate-100">MCU Live State &amp; Watch Variables</span>
-            <span className="font-mono text-slate-400">SRAM: 42.1% • 115200 baud</span>
+            <span className="font-semibold text-slate-100">MCU Live State &amp; Serial Plotter</span>
+            <span className="font-mono text-slate-400">Click pin to highlight net</span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
-            {telemetry.mcuPins.map((pin) => (
-              <div
-                key={pin.pin}
-                className="rounded-xl bg-[#0d1017] border border-[#262c3a] p-2 space-y-1"
-              >
-                <div className="flex items-center justify-between text-[10px] text-slate-400">
-                  <span>{pin.pin}</span>
-                  <span className="text-cyan-400">{pin.mode}</span>
-                </div>
-                <div className="font-semibold text-slate-100 truncate">{pin.value}</div>
-                <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                  <div
-                    className="h-full bg-cyan-400 transition-all"
-                    style={{ width: `${Math.round(pin.level * 100)}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+            {telemetry.mcuPins.map((pin) => {
+              const active = highlightedPin === pin.pin;
+              return (
+                <button
+                  key={pin.pin}
+                  onClick={() => setHighlightedPin(pin.pin)}
+                  className={`rounded-xl p-2 space-y-1 text-left border transition cursor-pointer ${
+                    active
+                      ? "bg-cyan-500/15 border-cyan-400/60"
+                      : "bg-[#0d1017] border-[#262c3a] hover:border-slate-600"
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-[10px] text-slate-400">
+                    <span>{pin.pin}</span>
+                    <span className="text-cyan-400">{pin.mode}</span>
+                  </div>
+                  <div className="font-semibold text-slate-100 truncate">{pin.value}</div>
+                  <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-cyan-400 transition-all"
+                      style={{ width: `${Math.round(pin.level * 100)}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="grid grid-cols-3 gap-2 text-xs font-mono">
-            <div className="rounded-xl bg-[#0d1017] border border-[#262c3a] p-2">
-              <div className="text-[10px] text-slate-400">tempC (float)</div>
-              <div className="text-amber-300 font-semibold">{env.ambientTempC.toFixed(1)} °C</div>
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+            <div className="sm:col-span-5 grid grid-cols-1 gap-1.5 text-xs font-mono">
+              <div className="rounded-lg bg-[#0d1017] border border-[#262c3a] px-2.5 py-1.5 flex justify-between">
+                <span className="text-slate-400">tempC</span>
+                <span className="text-amber-300 font-semibold">{env.ambientTempC.toFixed(1)} °C</span>
+              </div>
+              <div className="rounded-lg bg-[#0d1017] border border-[#262c3a] px-2.5 py-1.5 flex justify-between">
+                <span className="text-slate-400">supplyV</span>
+                <span className="text-cyan-300 font-semibold">{telemetry.supplyVoltageV.toFixed(2)} V</span>
+              </div>
+              <div className="rounded-lg bg-[#0d1017] border border-[#262c3a] px-2.5 py-1.5 flex justify-between">
+                <span className="text-slate-400">draw</span>
+                <span className="text-emerald-300 font-semibold">
+                  {(telemetry.totalCurrentA * 1000).toFixed(1)} mA
+                </span>
+              </div>
             </div>
-            <div className="rounded-xl bg-[#0d1017] border border-[#262c3a] p-2">
-              <div className="text-[10px] text-slate-400">supplyV (float)</div>
-              <div className="text-cyan-300 font-semibold">{telemetry.supplyVoltageV.toFixed(2)} V</div>
-            </div>
-            <div className="rounded-xl bg-[#0d1017] border border-[#262c3a] p-2">
-              <div className="text-[10px] text-slate-400">totalDraw (mA)</div>
-              <div className="text-emerald-300 font-semibold">
-                {(telemetry.totalCurrentA * 1000).toFixed(1)} mA
+
+            <div className="sm:col-span-7 rounded-xl bg-[#0a0d13] border border-[#232938] p-2 space-y-1">
+              <canvas ref={plotterRef} className="w-full block" style={{ height: "74px" }} />
+              <div className="flex justify-between text-[10px] font-mono text-slate-400">
+                <span className="text-cyan-400">● PWM Output</span>
+                <span className="text-emerald-400">● Filtered ADC0</span>
               </div>
             </div>
           </div>

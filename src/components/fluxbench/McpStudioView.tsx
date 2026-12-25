@@ -50,6 +50,7 @@ export function McpStudioView({
   );
   const [running, setRunning] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [schemaPreview, setSchemaPreview] = useState<string | null>(null);
   const [guardrails, setGuardrails] = useState({
     placeParts: true,
     autoWire: true,
@@ -72,6 +73,24 @@ export function McpStudioView({
     },
   ]);
 
+  const handleInspectTools = async () => {
+    if (schemaPreview) {
+      setSchemaPreview(null);
+      return;
+    }
+    try {
+      const res = await fetch("/api/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 99, method: "tools/list" }),
+      });
+      const json = await res.json();
+      setSchemaPreview(JSON.stringify(json.result?.tools ?? json, null, 2));
+    } catch {
+      setSchemaPreview("Failed to query /api/mcp tools/list");
+    }
+  };
+
   const handleRunMcpPrompt = async (customPrompt?: string) => {
     const query = (customPrompt ?? prompt).trim();
     if (!query || running) return;
@@ -82,7 +101,7 @@ export function McpStudioView({
       ...prev,
       {
         id: runId,
-        tool: `propose_prototype_patch("${query.slice(0, 38)}...")`,
+        tool: `propose_prototype_patch("${query.slice(0, 36)}...")`,
         status: "RUNNING",
         detail: "Calling live /api/mcp endpoint & verifying SPICE/Thermal...",
       },
@@ -151,7 +170,9 @@ export function McpStudioView({
 
   const handleCopyConfig = () => {
     const endpoint =
-      typeof window !== "undefined" ? `${window.location.origin}/api/mcp` : "https://fluxbench-silk.vercel.app/api/mcp";
+      typeof window !== "undefined"
+        ? `${window.location.origin}/api/mcp`
+        : "https://fluxbench-silk.vercel.app/api/mcp";
     const config = JSON.stringify(
       {
         mcpServers: {
@@ -171,9 +192,7 @@ export function McpStudioView({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      {/* Left/Center: Live AI-Constructed Prototype Canvas */}
       <section className="lg:col-span-8 flex flex-col gap-3">
-        {/* Diff Bar */}
         <div className="rounded-2xl bg-[#141821] border border-violet-500/35 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-2 font-mono">
             <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">
@@ -216,9 +235,14 @@ export function McpStudioView({
           showVoltages={false}
           showProbes={true}
         />
+
+        {schemaPreview && (
+          <pre className="rounded-2xl bg-[#0a0d13] border border-violet-500/40 p-3 text-[11px] font-mono text-violet-200 max-h-52 overflow-auto">
+            {schemaPreview}
+          </pre>
+        )}
       </section>
 
-      {/* Right Sidebar: MCP Guardrails + Live Tool Execution Log + Prompt */}
       <aside className="lg:col-span-4 rounded-2xl bg-[#141821] border border-[#262c3a] p-4 flex flex-col justify-between gap-4">
         <div className="space-y-3">
           <div className="flex items-center justify-between">
@@ -226,12 +250,14 @@ export function McpStudioView({
               <h3 className="font-semibold text-sm text-slate-100">MCP Connector &amp; Tool Stream</h3>
               <p className="text-[11px] text-slate-400">AI-Assisted Circuit Synthesis</p>
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300 font-mono text-[10px]">
-              JSON-RPC 2.0
-            </span>
+            <button
+              onClick={handleInspectTools}
+              className="px-2 py-0.5 rounded-full bg-violet-500/20 hover:bg-violet-500/30 text-violet-300 font-mono text-[10px] cursor-pointer"
+            >
+              {schemaPreview ? "Hide Schema" : "tools/list"}
+            </button>
           </div>
 
-          {/* Guardrails */}
           <div className="grid grid-cols-2 gap-1.5 text-xs">
             {(
               [
@@ -251,14 +277,17 @@ export function McpStudioView({
                 }`}
               >
                 <span>{label}</span>
-                <span className={`text-[10px] font-mono ${guardrails[key] ? "text-emerald-400" : "text-slate-500"}`}>
+                <span
+                  className={`text-[10px] font-mono ${
+                    guardrails[key] ? "text-emerald-400" : "text-slate-500"
+                  }`}
+                >
                   {guardrails[key] ? "ON" : "OFF"}
                 </span>
               </button>
             ))}
           </div>
 
-          {/* Live Tool Execution Log */}
           <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
             {logs.map((entry) => (
               <div
@@ -291,7 +320,6 @@ export function McpStudioView({
           </div>
         </div>
 
-        {/* Prompt Input & Copy MCP Config */}
         <div className="space-y-2 pt-2 border-t border-[#262c3a]">
           <div className="flex flex-wrap gap-1.5 text-[11px]">
             <button
@@ -299,6 +327,12 @@ export function McpStudioView({
               className="px-2 py-1 rounded-lg bg-[#0d1017] hover:bg-violet-500/15 border border-[#262c3a] text-slate-300 cursor-pointer"
             >
               + Buzzer Alarm
+            </button>
+            <button
+              onClick={() => handleRunMcpPrompt("Add a 1kΩ + 10µF RC low-pass filter on PWM")}
+              className="px-2 py-1 rounded-lg bg-[#0d1017] hover:bg-violet-500/15 border border-[#262c3a] text-slate-300 cursor-pointer"
+            >
+              + RC Filter
             </button>
             <button
               onClick={() => handleRunMcpPrompt("Add a current-limited Cyan status LED")}

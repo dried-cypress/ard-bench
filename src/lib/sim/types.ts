@@ -20,6 +20,7 @@ export type ComponentKind =
   | "oled"
   | "motor"
   | "moisture"
+  | "button"
   | "ground";
 
 export interface CircuitComponent {
@@ -30,20 +31,22 @@ export interface CircuitComponent {
   y: number; // Breadboard canvas coordinates (0..400)
   schX: number; // Schematic coordinates (0..640)
   schY: number; // Schematic coordinates (0..380)
-  value: number; // Primary numeric value (Ohms, Volts, uF, uH, etc.)
+  value: number;
   unit: string;
   pins: string[];
   params?: {
     ledColor?: "emerald" | "amber" | "rose" | "cyan";
     forwardV?: number;
     maxPowerW?: number;
-    rThetaJa?: number; // °C / W
-    pwmDuty?: number; // 0..100
+    rThetaJa?: number;
+    pwmDuty?: number;
     pwmFreqHz?: number;
-    wiperPct?: number; // 0..100 for potentiometer
-    rdsOn?: number; // MOSFET on-resistance
-    coilOhms?: number; // Motor / buzzer resistance
-    currentLimitA?: number; // Bench PSU current limit
+    wiperPct?: number;
+    rdsOn?: number;
+    coilOhms?: number;
+    currentLimitA?: number;
+    noteHz?: number;
+    pressed?: boolean;
   };
   highlightedByAi?: boolean;
   optionalDropZone?: boolean;
@@ -69,6 +72,11 @@ export interface EnvironmentState {
   tiltRoll: number;
   batteryPct: number;
   beamBlocked: boolean;
+  beamBlockPct: number; // 0..100 continuous hand position
+  activePianoKey: number | null; // 0..3 for Banana Piano
+  trafficPhase: "GREEN" | "YELLOW" | "RED";
+  reactionGo: boolean;
+  soundEnabled: boolean;
 }
 
 export interface ComponentTelemetry {
@@ -78,9 +86,9 @@ export interface ComponentTelemetry {
   currentA: number;
   powerW: number;
   tempC: number;
-  thermalRatio: number; // 0..1+
+  thermalRatio: number;
   soaWarning: boolean;
-  litIntensity: number; // 0..1
+  litIntensity: number;
   stateLabel: string;
 }
 
@@ -118,6 +126,7 @@ export interface SimTelemetry {
   };
   i2cDecoded: { addr: string; reg: string; data: string }[];
   mcuPins: { pin: string; mode: string; value: string; level: number }[];
+  buzzerActiveHz: number;
 }
 
 export interface CircuitProject {
@@ -135,13 +144,14 @@ export interface CircuitProject {
   blocks: {
     trigger: string;
     condition: string;
+    thresholdValue?: number;
     actions: { color: string; icon: string; text: string }[];
   };
   questSteps?: {
     id: string;
     title: string;
     hint: string;
-    checkType: "placed" | "beamBlocked" | "simRunning" | "alwaysDone";
+    checkType: "placed" | "beamBlocked" | "simRunning" | "alwaysDone" | "pianoPlayed" | "soilWatered" | "coolMosfet";
     targetComponentId?: string;
   }[];
   kidExplainer?: string;

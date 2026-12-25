@@ -12,6 +12,11 @@ const DEFAULT_ENV: EnvironmentState = {
   tiltRoll: -1.8,
   batteryPct: 78,
   beamBlocked: false,
+  beamBlockPct: 0,
+  activePianoKey: null,
+  trafficPhase: "GREEN",
+  reactionGo: false,
+  soundEnabled: false,
 };
 
 const MCP_TOOLS = [
@@ -37,7 +42,7 @@ const MCP_TOOLS = [
   {
     name: "propose_prototype_patch",
     description:
-      "Synthesize an AI prototype addition (e.g., buzzer alarm, LED indicator, cooling fix, or kids starter build) and verify it via SPICE/thermal simulation.",
+      "Synthesize an AI prototype addition (buzzer alarm, status LED, RC filter, or motor driver) and verify it via SPICE/thermal simulation.",
     inputSchema: {
       type: "object",
       properties: {
@@ -62,7 +67,7 @@ const MCP_TOOLS = [
 export async function GET() {
   return NextResponse.json({
     name: "fluxbench-mcp",
-    version: "1.0.0",
+    version: "1.1.0",
     protocol: "model-context-protocol/2025-03-26",
     transport: "streamable-http-jsonrpc",
     status: "connected",
@@ -86,7 +91,7 @@ export async function POST(req: NextRequest) {
         id,
         result: {
           protocolVersion: "2025-03-26",
-          serverInfo: { name: "fluxbench-mcp", version: "1.0.0" },
+          serverInfo: { name: "fluxbench-mcp", version: "1.1.0" },
           capabilities: { tools: { listChanged: false } },
         },
       });
@@ -193,9 +198,15 @@ export async function POST(req: NextRequest) {
         const addedWires: CircuitWire[] = [];
         let summary = "";
         let firmwareSnippet = "";
+        const suffix = Date.now().toString().slice(-3);
+
+        const src =
+          preset.components.find((c) => c.kind === "mcu" || c.kind === "vsource") ??
+          preset.components[0];
+        const gnd = preset.components.find((c) => c.kind === "ground");
 
         if (prompt.includes("buzzer") || prompt.includes("alarm") || prompt.includes("water")) {
-          const buzId = `buz_ai_${Date.now().toString().slice(-3)}`;
+          const buzId = `buz_ai_${suffix}`;
           addedComponents.push({
             id: buzId,
             kind: "buzzer",
@@ -210,13 +221,11 @@ export async function POST(req: NextRequest) {
             params: { coilOhms: 180 },
             highlightedByAi: true,
           });
-          const mcu = preset.components.find((c) => c.kind === "mcu") ?? preset.components[0];
-          const gnd = preset.components.find((c) => c.kind === "ground");
-          if (mcu) {
+          if (src) {
             addedWires.push({
-              id: `w_ai_1_${Date.now().toString().slice(-3)}`,
-              fromComp: mcu.id,
-              fromPin: mcu.pins.includes("D8") ? "D8" : mcu.pins[0],
+              id: `w_ai_1_${suffix}`,
+              fromComp: src.id,
+              fromPin: src.pins.includes("D8") ? "D8" : src.pins[0],
               toComp: buzId,
               toPin: "+",
               color: "#8b5cf6",
@@ -225,7 +234,7 @@ export async function POST(req: NextRequest) {
           }
           if (gnd) {
             addedWires.push({
-              id: `w_ai_2_${Date.now().toString().slice(-3)}`,
+              id: `w_ai_2_${suffix}`,
               fromComp: buzId,
               fromPin: "-",
               toComp: gnd.id,
@@ -236,9 +245,73 @@ export async function POST(req: NextRequest) {
           }
           summary = "Added low-water Piezo Buzzer wired to GPIO D8 & verified thermal/current budget.";
           firmwareSnippet = `\n// Added by FluxBench MCP\nif (soilPct < 20) tone(PIN_D8, 2400);`;
+        } else if (prompt.includes("filter") || prompt.includes("rc") || prompt.includes("smooth")) {
+          const rId = `r_flt_${suffix}`;
+          const cId = `c_flt_${suffix}`;
+          addedComponents.push(
+            {
+              id: rId,
+              kind: "resistor",
+              label: "R_flt (1kΩ)",
+              x: 535,
+              y: 130,
+              schX: 465,
+              schY: 295,
+              value: 1000,
+              unit: "Ω",
+              pins: ["A", "B"],
+              highlightedByAi: true,
+            },
+            {
+              id: cId,
+              kind: "capacitor",
+              label: "C_flt (10µF)",
+              x: 625,
+              y: 130,
+              schX: 555,
+              schY: 295,
+              value: 10,
+              unit: "µF",
+              pins: ["+", "-"],
+              highlightedByAi: true,
+            }
+          );
+          if (src) {
+            addedWires.push({
+              id: `w_flt_1_${suffix}`,
+              fromComp: src.id,
+              fromPin: src.pins.includes("PWM") ? "PWM" : src.pins[0],
+              toComp: rId,
+              toPin: "A",
+              color: "#8b5cf6",
+              highlightedByAi: true,
+            });
+          }
+          addedWires.push({
+            id: `w_flt_2_${suffix}`,
+            fromComp: rId,
+            fromPin: "B",
+            toComp: cId,
+            toPin: "+",
+            color: "#22d3ee",
+            highlightedByAi: true,
+          });
+          if (gnd) {
+            addedWires.push({
+              id: `w_flt_3_${suffix}`,
+              fromComp: cId,
+              fromPin: "-",
+              toComp: gnd.id,
+              toPin: "GND",
+              color: "#475569",
+              highlightedByAi: true,
+            });
+          }
+          summary = "Added 1kΩ + 10µF RC Low-Pass Filter (fc ≈ 15.9 Hz) on PWM rail & verified Bode response.";
+          firmwareSnippet = `\n// Added RC Filter Smoothing (fc = 15.9 Hz)\nanalogWrite(PIN_PWM, smoothDuty);`;
         } else {
-          const rId = `r_ai_${Date.now().toString().slice(-3)}`;
-          const ledId = `led_ai_${Date.now().toString().slice(-3)}`;
+          const rId = `r_ai_${suffix}`;
+          const ledId = `led_ai_${suffix}`;
           addedComponents.push(
             {
               id: rId,
@@ -268,13 +341,9 @@ export async function POST(req: NextRequest) {
               highlightedByAi: true,
             }
           );
-          const src =
-            preset.components.find((c) => c.kind === "mcu" || c.kind === "vsource") ??
-            preset.components[0];
-          const gnd = preset.components.find((c) => c.kind === "ground");
           if (src) {
             addedWires.push({
-              id: `w_ai_r_${Date.now().toString().slice(-3)}`,
+              id: `w_ai_r_${suffix}`,
               fromComp: src.id,
               fromPin: src.pins[0],
               toComp: rId,
@@ -284,7 +353,7 @@ export async function POST(req: NextRequest) {
             });
           }
           addedWires.push({
-            id: `w_ai_l_${Date.now().toString().slice(-3)}`,
+            id: `w_ai_l_${suffix}`,
             fromComp: rId,
             fromPin: "B",
             toComp: ledId,
@@ -294,7 +363,7 @@ export async function POST(req: NextRequest) {
           });
           if (gnd) {
             addedWires.push({
-              id: `w_ai_g_${Date.now().toString().slice(-3)}`,
+              id: `w_ai_g_${suffix}`,
               fromComp: ledId,
               fromPin: "-",
               toComp: gnd.id,
@@ -333,6 +402,7 @@ export async function POST(req: NextRequest) {
                     maxTempC: Number(maxTemp.toFixed(1)),
                     totalCurrentMa: Number((sim.totalCurrentA * 1000).toFixed(1)),
                     estBatteryHours: sim.estBatteryHours,
+                    cutoffFreqHz: sim.cutoffFreqHz,
                   },
                 }),
               },

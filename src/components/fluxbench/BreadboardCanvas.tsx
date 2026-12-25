@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import type {
   CircuitComponent,
   CircuitWire,
@@ -8,37 +8,45 @@ import type {
   SimTelemetry,
 } from "@/lib/sim/types";
 
+interface PinRef {
+  compId: string;
+  pin: string;
+}
+
 interface BreadboardCanvasProps {
   components: CircuitComponent[];
   wires: CircuitWire[];
   telemetry: SimTelemetry;
   env: EnvironmentState;
   selectedId: string | null;
+  selectedWireId?: string | null;
   onSelectComponent: (id: string | null) => void;
+  onSelectWire?: (id: string | null) => void;
+  onMoveComponent?: (id: string, x: number, y: number) => void;
   onPlaceDropZone?: (id: string) => void;
+  onConnectPins?: (from: PinRef, to: PinRef) => void;
   isSimulating: boolean;
   showCurrentFlow: boolean;
   showThermal: boolean;
   showVoltages: boolean;
   showProbes: boolean;
   kidsTheme?: boolean;
-  wireStartId?: string | null;
   wireMode?: boolean;
-  onWireClickComponent?: (id: string) => void;
+  activeWireColor?: string;
 }
 
 function getResistorBands(ohms: number): [string, string, string] {
   const colors = [
-    "#1e293b", // 0 black
-    "#78350f", // 1 brown
-    "#dc2626", // 2 red
-    "#f97316", // 3 orange
-    "#eab308", // 4 yellow
-    "#16a34a", // 5 green
-    "#2563eb", // 6 blue
-    "#7c3aed", // 7 violet
-    "#64748b", // 8 grey
-    "#f8fafc", // 9 white
+    "#1e293b",
+    "#78350f",
+    "#dc2626",
+    "#f97316",
+    "#eab308",
+    "#16a34a",
+    "#2563eb",
+    "#7c3aed",
+    "#64748b",
+    "#f8fafc",
   ];
   const val = Math.max(10, Math.round(ohms));
   const digits = String(val);
@@ -48,7 +56,7 @@ function getResistorBands(ohms: number): [string, string, string] {
   return [colors[d1], colors[d2], colors[mult]];
 }
 
-function getPinOffset(comp: CircuitComponent, pin: string): { dx: number; dy: number } {
+export function getPinOffset(comp: CircuitComponent, pin: string): { dx: number; dy: number } {
   const idx = Math.max(0, comp.pins.indexOf(pin));
   if (comp.kind === "mcu") {
     return { dx: -44, dy: -36 + idx * 24 };
@@ -62,6 +70,9 @@ function getPinOffset(comp: CircuitComponent, pin: string): { dx: number; dy: nu
   if (comp.kind === "ground") {
     return { dx: 0, dy: -14 };
   }
+  if (comp.kind === "oled") {
+    return { dx: -20 + idx * 20, dy: 28 };
+  }
   return { dx: idx === 0 ? -24 : 24, dy: 0 };
 }
 
@@ -71,26 +82,91 @@ export function BreadboardCanvas({
   telemetry,
   env,
   selectedId,
+  selectedWireId = null,
   onSelectComponent,
+  onSelectWire,
+  onMoveComponent,
   onPlaceDropZone,
+  onConnectPins,
   isSimulating,
   showCurrentFlow,
   showThermal,
   showVoltages,
   showProbes,
   kidsTheme = false,
-  wireStartId,
   wireMode = false,
-  onWireClickComponent,
+  activeWireColor = "#22d3ee",
 }: BreadboardCanvasProps) {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [snapGrid, setSnapGrid] = useState(true);
+  const [dragging, setDragging] = useState<{ id: string; offsetX: number; offsetY: number } | null>(
+    null
+  );
+  const [wireStart, setWireStart] = useState<PinRef | null>(null);
+  const [mouseSvg, setMouseSvg] = useState<{ x: number; y: number } | null>(null);
+  const [hoveredPin, setHoveredPin] = useState<string | null>(null);
+
   const compMap = useMemo(
     () => new Map(components.map((c) => [c.id, c])),
     [components]
   );
 
-  // Pick hottest component for SOA callout in thermal mode
+  const toSvgCoords = (clientX: number, clientY: number): { x: number; y: number } => {
+    const svg = svgRef.current;
+    if (!svg) return { x: 0, y: 0 };
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return { x: 0, y: 0 };
+    const transformed = pt.matrixTransform(ctm.inverse());
+    return { x: transformed.x, y: transformed.y };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const pos = toSvgCoords(e.clientX, e.clientY);
+    if (wireStart) setMouseSvg(pos);
+    if (dragging && onMoveComponent) {
+      let nx = pos.x - dragging.offsetX;
+      let ny = pos.y - dragging.offsetY;
+      if (snapGrid) {
+        nx = Math.round(nx / 10) * 10;
+        ny = Math.round(ny / 10) * 10;
+      }
+      nx = Math.max(52, Math.min(768, nx));
+      ny = Math.max(46, Math.min(358, ny));
+      onMoveComponent(dragging.id, nx, ny);
+    }
+  };
+
+  const handlePointerUp = () => {
+    if (dragging) setDragging(null);
+  };
+
+  const handlePinClick = (e: React.MouseEvent, compId: string, pin: string) => {
+    e.stopPropagation();
+    if (!onConnectPins) return;
+    if (!wireStart) {
+      setWireStart({ compId, pin });
+      const c = compMap.get(compId);
+      if (c) {
+        const off = getPinOffset(c, pin);
+        setMouseSvg({ x: c.x + off.dx, y: c.y + off.dy });
+      }
+      return;
+    }
+    if (wireStart.compId === compId && wireStart.pin === pin) {
+      setWireStart(null);
+      return;
+    }
+    onConnectPins(wireStart, { compId, pin });
+    setWireStart(null);
+  };
+
   const hottestComponent = useMemo(() => {
-    let hottest: { comp: CircuitComponent; tempC: number; powerW: number; warn: boolean } | null = null;
+    let hottest: { comp: CircuitComponent; tempC: number; powerW: number; warn: boolean } | null =
+      null;
     for (const c of components) {
       if (c.placed === false) continue;
       const st = telemetry.componentStats[c.id];
@@ -103,6 +179,17 @@ export function BreadboardCanvas({
   }, [components, telemetry]);
 
   const hasLdr = components.some((c) => c.kind === "ldr");
+  const isBeamBroken = env.beamBlocked || env.beamBlockPct >= 50;
+  const handY = 58 + (env.beamBlocked ? 48 : (env.beamBlockPct / 100) * 52);
+
+  // Rubber-band start coordinates
+  const wireStartCoords = useMemo(() => {
+    if (!wireStart) return null;
+    const c = compMap.get(wireStart.compId);
+    if (!c) return null;
+    const off = getPinOffset(c, wireStart.pin);
+    return { x: c.x + off.dx, y: c.y + off.dy };
+  }, [wireStart, compMap]);
 
   return (
     <div
@@ -112,6 +199,60 @@ export function BreadboardCanvas({
           : "bg-[#0d1017] border-[#262c3a] dot-grid"
       }`}
     >
+      {/* Top-Right Canvas Zoom & Grid Controls */}
+      <div
+        className={`absolute top-2.5 right-2.5 z-10 flex items-center gap-1 px-2 py-1 rounded-xl border text-[11px] font-mono backdrop-blur ${
+          kidsTheme
+            ? "bg-white/90 border-slate-200 text-slate-700"
+            : "bg-[#111520]/90 border-[#262c3a] text-slate-300"
+        }`}
+      >
+        <button
+          onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.15).toFixed(2))))}
+          className="px-1.5 py-0.5 rounded hover:bg-cyan-500/15 cursor-pointer"
+          title="Zoom Out"
+        >
+          −
+        </button>
+        <button
+          onClick={() => setZoom(1)}
+          className="px-1.5 py-0.5 rounded hover:bg-cyan-500/15 cursor-pointer"
+          title="Reset Zoom"
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+        <button
+          onClick={() => setZoom((z) => Math.min(1.5, Number((z + 0.15).toFixed(2))))}
+          className="px-1.5 py-0.5 rounded hover:bg-cyan-500/15 cursor-pointer"
+          title="Zoom In"
+        >
+          +
+        </button>
+        <span className="opacity-30">|</span>
+        <button
+          onClick={() => setSnapGrid((s) => !s)}
+          className={`px-1.5 py-0.5 rounded cursor-pointer ${
+            snapGrid ? "text-cyan-400 font-semibold" : "opacity-55"
+          }`}
+          title="Toggle Snap to Breadboard Grid"
+        >
+          Snap
+        </button>
+      </div>
+
+      {/* Helpful Micro-Tip */}
+      <div
+        className={`absolute bottom-2 left-3 z-10 text-[10px] font-mono pointer-events-none ${
+          kidsTheme ? "text-slate-500" : "text-slate-500"
+        }`}
+      >
+        {wireStart
+          ? `Wiring from ${wireStart.compId}:${wireStart.pin} — click destination pin (Esc to cancel)`
+          : wireMode
+          ? "Wire Tool: Click any glowing pin dot to start a jumper wire"
+          : "Drag parts to move • Click pin dot to wire • Click wire to inspect/delete"}
+      </div>
+
       {/* Thermal Scale Legend */}
       {showThermal && (
         <div className="absolute left-3 top-1/2 -translate-y-1/2 z-10 flex flex-col items-center gap-1.5 px-2 py-3 rounded-xl bg-[#111520]/90 border border-[#2a3142] backdrop-blur text-[10px] font-mono text-slate-300">
@@ -129,9 +270,17 @@ export function BreadboardCanvas({
       )}
 
       <svg
-        viewBox="0 0 820 400"
-        className="w-full h-full min-h-[340px]"
-        onClick={() => onSelectComponent(null)}
+        ref={svgRef}
+        viewBox={`${410 - 410 / zoom} ${200 - 200 / zoom} ${820 / zoom} ${400 / zoom}`}
+        className={`w-full h-full min-h-[350px] ${dragging ? "cursor-grabbing" : ""}`}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerLeave={handlePointerUp}
+        onClick={() => {
+          onSelectComponent(null);
+          onSelectWire?.(null);
+          if (wireStart) setWireStart(null);
+        }}
       >
         <defs>
           <filter id="glowCyan" x="-40%" y="-40%" width="180%" height="180%">
@@ -184,7 +333,7 @@ export function BreadboardCanvas({
           `}</style>
         </defs>
 
-        {/* Realistic Tactile Breadboard Base */}
+        {/* Realistic Tactile Breadboard Base with Row/Column Coordinates */}
         <g transform="translate(115, 58)">
           <rect
             width="500"
@@ -194,21 +343,54 @@ export function BreadboardCanvas({
             stroke={showThermal ? "#334155" : kidsTheme ? "#cbd5e1" : "#94a3b8"}
             strokeWidth="2"
           />
-          {/* Top & Bottom Power Rails */}
           <line x1="22" y1="22" x2="478" y2="22" stroke="#ef4444" strokeWidth="2.5" opacity={showThermal ? 0.35 : 0.75} />
           <line x1="22" y1="36" x2="478" y2="36" stroke="#3b82f6" strokeWidth="2.5" opacity={showThermal ? 0.35 : 0.75} />
           <line x1="22" y1="240" x2="478" y2="240" stroke="#ef4444" strokeWidth="2.5" opacity={showThermal ? 0.35 : 0.75} />
           <line x1="22" y1="254" x2="478" y2="254" stroke="#3b82f6" strokeWidth="2.5" opacity={showThermal ? 0.35 : 0.75} />
 
           {/* Center IC trench */}
-          <rect
-            x="22"
-            y="131"
-            width="456"
-            height="14"
-            rx="4"
-            fill={showThermal ? "#0f172a" : "#cbd5e1"}
-          />
+          <rect x="22" y="131" width="456" height="14" rx="4" fill={showThermal ? "#0f172a" : "#cbd5e1"} />
+
+          {/* Row letters a-e / f-j */}
+          {["a", "b", "c", "d", "e"].map((ch, idx) => (
+            <text
+              key={ch}
+              x="16"
+              y={61 + idx * 16}
+              fill={showThermal ? "#475569" : "#64748b"}
+              fontSize="8.5"
+              fontFamily="monospace"
+            >
+              {ch}
+            </text>
+          ))}
+          {["f", "g", "h", "i", "j"].map((ch, idx) => (
+            <text
+              key={ch}
+              x="16"
+              y={161 + idx * 16}
+              fill={showThermal ? "#475569" : "#64748b"}
+              fontSize="8.5"
+              fontFamily="monospace"
+            >
+              {ch}
+            </text>
+          ))}
+
+          {/* Column numbers (every 5 columns) */}
+          {[1, 5, 10, 15, 20].map((num) => (
+            <text
+              key={num}
+              x={34 + (num - 1) * 20}
+              y="50"
+              textAnchor="middle"
+              fill={showThermal ? "#475569" : "#64748b"}
+              fontSize="8"
+              fontFamily="monospace"
+            >
+              {num}
+            </text>
+          ))}
 
           {/* Breadboard Tie-Point Grid Dots */}
           {Array.from({ length: 22 }).map((_, col) =>
@@ -226,14 +408,13 @@ export function BreadboardCanvas({
             ))
           )}
 
-          {/* Rail labels */}
           <text x="10" y="25" fill="#ef4444" fontSize="12" fontWeight="700">+</text>
           <text x="10" y="40" fill="#3b82f6" fontSize="12" fontWeight="700">−</text>
           <text x="10" y="244" fill="#ef4444" fontSize="12" fontWeight="700">+</text>
           <text x="10" y="258" fill="#3b82f6" fontSize="12" fontWeight="700">−</text>
         </g>
 
-        {/* Playful Laser Emitter & Beam when LDR is present */}
+        {/* Playful Laser Emitter & Continuous Sliding Hand when LDR is present */}
         {hasLdr && (
           <g>
             <g transform="translate(185, 113)">
@@ -246,28 +427,28 @@ export function BreadboardCanvas({
             <line
               x1="230"
               y1="130"
-              x2={env.beamBlocked ? "280" : "326"}
+              x2={isBeamBroken ? "280" : "326"}
               y2="130"
               stroke="#f43f5e"
               strokeWidth="4"
               filter="url(#glowCyan)"
             />
-            {env.beamBlocked && (
-              <g transform="translate(282, 102)">
-                <rect x="-14" y="0" width="28" height="52" rx="10" fill="#f59e0b" stroke="#b45309" strokeWidth="2" />
-                <text x="0" y="34" textAnchor="middle" fontSize="18">🖐️</text>
+            {(env.beamBlocked || env.beamBlockPct > 5) && (
+              <g transform={`translate(282, ${handY.toFixed(1)})`}>
+                <rect x="-14" y="0" width="28" height="50" rx="10" fill="#f59e0b" stroke="#b45309" strokeWidth="2" />
+                <text x="0" y="33" textAnchor="middle" fontSize="18">🖐️</text>
               </g>
             )}
           </g>
         )}
 
-        {/* Thermal Heatmap Layer (rendered beneath components so glow radiates outward) */}
+        {/* Thermal Heatmap Layer */}
         {showThermal &&
           components.map((c) => {
             if (c.placed === false) return null;
             const st = telemetry.componentStats[c.id];
             if (!st || st.tempC < env.ambientTempC + 3) return null;
-            const r = Math.min(110, 36 + st.thermalRatio * 68);
+            const r = Math.min(115, 36 + st.thermalRatio * 70);
             return (
               <circle
                 key={`heat-${c.id}`}
@@ -280,7 +461,7 @@ export function BreadboardCanvas({
             );
           })}
 
-        {/* Curved Color-Coded Jumper Wires + Live Animated Current Flow */}
+        {/* Curved Color-Coded Jumper Wires (Clickable!) */}
         {wires.map((w) => {
           const fromC = compMap.get(w.fromComp);
           const toC = compMap.get(w.toComp);
@@ -299,26 +480,38 @@ export function BreadboardCanvas({
 
           const wc = telemetry.wireCurrents[w.id];
           const hasFlow = isSimulating && showCurrentFlow && (wc?.currentA ?? 0) > 0.002;
+          const isWireSelected = selectedWireId === w.id;
 
           return (
-            <g key={w.id}>
-              {w.highlightedByAi && (
+            <g
+              key={w.id}
+              className="cursor-pointer"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectComponent(null);
+                onSelectWire?.(w.id);
+              }}
+            >
+              {/* Wide invisible hit target for easy clicking */}
+              <path d={pathD} fill="none" stroke="transparent" strokeWidth="14" />
+
+              {(w.highlightedByAi || isWireSelected) && (
                 <path
                   d={pathD}
                   fill="none"
-                  stroke="#a855f7"
-                  strokeWidth="8"
+                  stroke={isWireSelected ? "#22d3ee" : "#a855f7"}
+                  strokeWidth="8.5"
                   strokeLinecap="round"
-                  opacity="0.35"
+                  opacity="0.45"
                 />
               )}
               <path
                 d={pathD}
                 fill="none"
                 stroke={showThermal ? "#6366f1" : w.color}
-                strokeWidth="3.5"
+                strokeWidth={isWireSelected ? 4.5 : 3.5}
                 strokeLinecap="round"
-                opacity={showThermal ? 0.65 : 0.92}
+                opacity={showThermal ? 0.65 : 0.94}
               />
               {hasFlow && (
                 <path
@@ -337,13 +530,25 @@ export function BreadboardCanvas({
           );
         })}
 
-        {/* Interactive Components */}
+        {/* Live Rubber-Band Wire Preview while Wiring */}
+        {wireStartCoords && mouseSvg && (
+          <path
+            d={`M ${wireStartCoords.x} ${wireStartCoords.y} Q ${(wireStartCoords.x + mouseSvg.x) / 2} ${
+              (wireStartCoords.y + mouseSvg.y) / 2 - 20
+            }, ${mouseSvg.x} ${mouseSvg.y}`}
+            fill="none"
+            stroke={activeWireColor}
+            strokeWidth="3"
+            strokeDasharray="6 4"
+            strokeLinecap="round"
+          />
+        )}
+
+        {/* Interactive Draggable Components */}
         {components.map((c) => {
           const st = telemetry.componentStats[c.id];
           const isSelected = selectedId === c.id;
-          const isWireSource = wireStartId === c.id;
 
-          // Unplaced Kids Quest Drop-Zone
           if (c.optionalDropZone && c.placed === false) {
             return (
               <g
@@ -356,9 +561,9 @@ export function BreadboardCanvas({
                 }}
               >
                 <rect
-                  x="-34"
+                  x="-36"
                   y="-22"
-                  width="68"
+                  width="72"
                   height="44"
                   rx="10"
                   fill="#10b981"
@@ -378,17 +583,25 @@ export function BreadboardCanvas({
             <g
               key={c.id}
               transform={`translate(${c.x}, ${c.y})`}
-              className="cursor-pointer"
+              className={wireMode ? "cursor-crosshair" : "cursor-grab"}
+              onPointerDown={(e) => {
+                if (wireMode || !onMoveComponent) return;
+                e.stopPropagation();
+                const pos = toSvgCoords(e.clientX, e.clientY);
+                setDragging({ id: c.id, offsetX: pos.x - c.x, offsetY: pos.y - c.y });
+                onSelectWire?.(null);
+                onSelectComponent(c.id);
+              }}
               onClick={(e) => {
                 e.stopPropagation();
-                if (wireMode && onWireClickComponent) {
-                  onWireClickComponent(c.id);
+                if (wireMode && onConnectPins) {
+                  handlePinClick(e, c.id, c.pins[0]);
                 } else {
+                  onSelectWire?.(null);
                   onSelectComponent(c.id);
                 }
               }}
             >
-              {/* AI Holographic Placement Halo */}
               {c.highlightedByAi && (
                 <rect
                   x="-42"
@@ -404,8 +617,7 @@ export function BreadboardCanvas({
                 />
               )}
 
-              {/* Selection / Wire Source Ring */}
-              {(isSelected || isWireSource) && (
+              {isSelected && (
                 <rect
                   x="-46"
                   y="-38"
@@ -413,26 +625,31 @@ export function BreadboardCanvas({
                   height="76"
                   rx="14"
                   fill="none"
-                  stroke={isWireSource ? "#f59e0b" : "#22d3ee"}
+                  stroke="#22d3ee"
                   strokeWidth="2.5"
                 />
               )}
 
-              {/* Render Component Graphic by Kind */}
               {c.kind === "mcu" && (
                 <g>
-                  <rect x="-44" y="-62" width="88" height="124" rx="10" fill={kidsTheme ? "#0f766e" : "#181d27"} stroke={kidsTheme ? "#14b8a6" : "#475569"} strokeWidth="2" />
+                  <rect
+                    x="-44"
+                    y="-62"
+                    width="88"
+                    height="124"
+                    rx="10"
+                    fill={kidsTheme ? "#0f766e" : "#181d27"}
+                    stroke={kidsTheme ? "#14b8a6" : "#475569"}
+                    strokeWidth="2"
+                  />
                   <rect x="-26" y="-44" width="52" height="40" rx="4" fill="#cbd5e1" stroke="#64748b" />
                   <text x="0" y="-20" textAnchor="middle" fill="#0f172a" fontSize="9" fontWeight="700" fontFamily="monospace">
                     {c.label}
                   </text>
                   <rect x="-14" y="48" width="28" height="16" rx="3" fill="#94a3b8" />
-                  {/* Status LED */}
                   <circle cx="24" cy="24" r="4.5" fill={isSimulating ? "#22d3ee" : "#475569"} filter={isSimulating ? "url(#glowCyan)" : undefined} />
-                  {/* Pin headers */}
                   {c.pins.map((p, i) => (
                     <g key={p} transform={`translate(-44, ${-36 + i * 24})`}>
-                      <circle cx="0" cy="0" r="3.5" fill="#eab308" />
                       <text x="8" y="3" fill="#e2e8f0" fontSize="8.5" fontFamily="monospace">
                         {p}
                       </text>
@@ -453,19 +670,20 @@ export function BreadboardCanvas({
                 </g>
               )}
 
-              {c.kind === "resistor" && (() => {
-                const [b1, b2, b3] = getResistorBands(c.value);
-                return (
-                  <g>
-                    <line x1="-28" y1="0" x2="28" y2="0" stroke="#94a3b8" strokeWidth="3" />
-                    <rect x="-18" y="-8" width="36" height="16" rx="6" fill="#e6cfa5" stroke="#92400e" strokeWidth="1.2" />
-                    <rect x="-11" y="-8" width="4" height="16" fill={b1} />
-                    <rect x="-3" y="-8" width="4" height="16" fill={b2} />
-                    <rect x="5" y="-8" width="4" height="16" fill={b3} />
-                    <rect x="12" y="-8" width="2.5" height="16" fill="#eab308" />
-                  </g>
-                );
-              })()}
+              {c.kind === "resistor" &&
+                (() => {
+                  const [b1, b2, b3] = getResistorBands(c.value);
+                  return (
+                    <g>
+                      <line x1="-28" y1="0" x2="28" y2="0" stroke="#94a3b8" strokeWidth="3" />
+                      <rect x="-18" y="-8" width="36" height="16" rx="6" fill="#e6cfa5" stroke="#92400e" strokeWidth="1.2" />
+                      <rect x="-11" y="-8" width="4" height="16" fill={b1} />
+                      <rect x="-3" y="-8" width="4" height="16" fill={b2} />
+                      <rect x="5" y="-8" width="4" height="16" fill={b3} />
+                      <rect x="12" y="-8" width="2.5" height="16" fill="#eab308" />
+                    </g>
+                  );
+                })()}
 
               {c.kind === "capacitor" && (
                 <g>
@@ -485,42 +703,76 @@ export function BreadboardCanvas({
                 </g>
               )}
 
-              {c.kind === "led" && (() => {
-                const colorHex =
-                  c.params?.ledColor === "rose"
-                    ? "#f43f5e"
-                    : c.params?.ledColor === "amber"
-                    ? "#f59e0b"
-                    : c.params?.ledColor === "cyan"
-                    ? "#22d3ee"
-                    : "#10b981";
-                const intensity = isSimulating ? st?.litIntensity ?? 0 : 0.12;
-                return (
-                  <g>
-                    <line x1="-22" y1="0" x2="22" y2="0" stroke="#94a3b8" strokeWidth="2" />
-                    {intensity > 0.2 && (
-                      <circle cx="0" cy="-4" r={16 + intensity * 10} fill={colorHex} opacity={intensity * 0.45} filter="url(#glowCyan)" />
-                    )}
-                    <circle
-                      cx="0"
-                      cy="-4"
-                      r="12"
-                      fill={colorHex}
-                      opacity={0.3 + intensity * 0.7}
-                      stroke="#ffffff"
-                      strokeOpacity="0.5"
-                      strokeWidth="1.5"
-                    />
-                    <circle cx="-4" cy="-8" r="3" fill="#ffffff" opacity="0.6" />
-                  </g>
-                );
-              })()}
+              {c.kind === "button" && (
+                <g>
+                  <rect x="-24" y="-18" width="48" height="36" rx="8" fill="#1e293b" stroke="#eab308" strokeWidth="2" />
+                  <circle
+                    cx="0"
+                    cy="0"
+                    r="11"
+                    fill={env.activePianoKey !== null ? "#22d3ee" : "#f59e0b"}
+                    stroke="#fef08a"
+                    strokeWidth="2"
+                  />
+                  <text x="0" y="4" textAnchor="middle" fontSize="11">
+                    🍌
+                  </text>
+                </g>
+              )}
+
+              {c.kind === "led" &&
+                (() => {
+                  const colorHex =
+                    c.params?.ledColor === "rose"
+                      ? "#f43f5e"
+                      : c.params?.ledColor === "amber"
+                      ? "#f59e0b"
+                      : c.params?.ledColor === "cyan"
+                      ? "#22d3ee"
+                      : "#10b981";
+                  const intensity = isSimulating ? st?.litIntensity ?? 0 : 0.1;
+                  return (
+                    <g>
+                      <line x1="-22" y1="0" x2="22" y2="0" stroke="#94a3b8" strokeWidth="2" />
+                      {intensity > 0.2 && (
+                        <circle
+                          cx="0"
+                          cy="-4"
+                          r={16 + intensity * 12}
+                          fill={colorHex}
+                          opacity={intensity * 0.48}
+                          filter="url(#glowCyan)"
+                        />
+                      )}
+                      <circle
+                        cx="0"
+                        cy="-4"
+                        r="12"
+                        fill={colorHex}
+                        opacity={0.25 + intensity * 0.75}
+                        stroke="#ffffff"
+                        strokeOpacity="0.55"
+                        strokeWidth="1.5"
+                      />
+                      <circle cx="-4" cy="-8" r="3" fill="#ffffff" opacity="0.65" />
+                    </g>
+                  );
+                })()}
 
               {c.kind === "mosfet" && (
                 <g>
                   <rect x="-18" y="-28" width="36" height="16" rx="2" fill="#94a3b8" stroke="#64748b" />
                   <circle cx="0" cy="-20" r="4" fill="#1e293b" />
-                  <rect x="-18" y="-12" width="36" height="28" rx="3" fill="#1e293b" stroke={st?.soaWarning ? "#f59e0b" : "#475569"} strokeWidth="1.8" />
+                  <rect
+                    x="-18"
+                    y="-12"
+                    width="36"
+                    height="28"
+                    rx="3"
+                    fill="#1e293b"
+                    stroke={st?.soaWarning ? "#f59e0b" : "#475569"}
+                    strokeWidth="1.8"
+                  />
                   <text x="0" y="6" textAnchor="middle" fill="#cbd5e1" fontSize="8.5" fontFamily="monospace">
                     Q1
                   </text>
@@ -537,8 +789,14 @@ export function BreadboardCanvas({
                   <line
                     x1="0"
                     y1="0"
-                    x2={Math.cos((((c.params?.wiperPct ?? 50) / 100) * 260 - 220) * (Math.PI / 180)) * 11}
-                    y2={Math.sin((((c.params?.wiperPct ?? 50) / 100) * 260 - 220) * (Math.PI / 180)) * 11}
+                    x2={
+                      Math.cos((((c.params?.wiperPct ?? 50) / 100) * 260 - 220) * (Math.PI / 180)) *
+                      11
+                    }
+                    y2={
+                      Math.sin((((c.params?.wiperPct ?? 50) / 100) * 260 - 220) * (Math.PI / 180)) *
+                      11
+                    }
                     stroke="#0f172a"
                     strokeWidth="3"
                     strokeLinecap="round"
@@ -584,7 +842,7 @@ export function BreadboardCanvas({
               {c.kind === "buzzer" && (
                 <g>
                   {isSimulating && (st?.litIntensity ?? 0) > 0.5 && (
-                    <circle cx="0" cy="0" r="28" fill="none" stroke="#22d3ee" strokeWidth="2.5" opacity="0.7" />
+                    <circle cx="0" cy="0" r="29" fill="none" stroke="#22d3ee" strokeWidth="2.5" opacity="0.75" />
                   )}
                   <circle cx="0" cy="0" r="20" fill="#1e293b" stroke="#64748b" strokeWidth="2" />
                   <circle cx="0" cy="0" r="6" fill="#475569" stroke="#cbd5e1" strokeWidth="1.5" />
@@ -615,10 +873,46 @@ export function BreadboardCanvas({
                 </g>
               )}
 
+              {/* Interactive Pin Targets (always clickable to wire exact pins!) */}
+              {onConnectPins &&
+                c.pins.map((p) => {
+                  const off = getPinOffset(c, p);
+                  const pk = `${c.id}:${p}`;
+                  const isActiveStart = wireStart?.compId === c.id && wireStart?.pin === p;
+                  const isHovered = hoveredPin === pk;
+                  return (
+                    <g
+                      key={pk}
+                      transform={`translate(${off.dx}, ${off.dy})`}
+                      className="cursor-crosshair"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onMouseEnter={() => setHoveredPin(pk)}
+                      onMouseLeave={() => setHoveredPin(null)}
+                      onClick={(e) => handlePinClick(e, c.id, p)}
+                    >
+                      <circle
+                        r={wireMode || isHovered || isActiveStart ? 6.5 : 4.2}
+                        fill={isActiveStart ? "#f59e0b" : isHovered ? "#22d3ee" : "#eab308"}
+                        stroke="#0f172a"
+                        strokeWidth="1.5"
+                        opacity={wireMode || isHovered || isActiveStart || isSelected ? 0.95 : 0.45}
+                      />
+                      {isHovered && (
+                        <g transform="translate(0, -14)">
+                          <rect x="-18" y="-8" width="36" height="14" rx="4" fill="#020617" stroke="#22d3ee" strokeWidth="1" />
+                          <text x="0" y="2" textAnchor="middle" fill="#67e8f9" fontSize="8" fontFamily="monospace">
+                            {p}
+                          </text>
+                        </g>
+                      )}
+                    </g>
+                  );
+                })}
+
               {/* Component Label */}
               <text
                 x="0"
-                y={c.kind === "mcu" ? 78 : 34}
+                y={c.kind === "mcu" ? 78 : 38}
                 textAnchor="middle"
                 fill={kidsTheme ? "#334155" : "#cbd5e1"}
                 fontSize="10.5"
@@ -631,9 +925,9 @@ export function BreadboardCanvas({
               {(showProbes || showVoltages) && st && c.kind !== "ground" && (
                 <g transform={`translate(0, ${c.kind === "mcu" ? -78 : -34})`}>
                   <rect
-                    x="-42"
+                    x="-44"
                     y="-12"
-                    width="84"
+                    width="88"
                     height="20"
                     rx="6"
                     fill="#0f172a"
@@ -652,7 +946,7 @@ export function BreadboardCanvas({
                   >
                     {showVoltages
                       ? `${st.nodeVPos.toFixed(2)} V`
-                      : c.kind === "mcu"
+                      : c.kind === "mcu" || c.kind === "buzzer"
                       ? st.stateLabel
                       : `${(st.currentA * 1000).toFixed(1)} mA`}
                   </text>
@@ -664,7 +958,12 @@ export function BreadboardCanvas({
 
         {/* Thermal SOA Callout Card */}
         {showThermal && hottestComponent && (
-          <g transform={`translate(${Math.min(545, hottestComponent.comp.x + 36)}, ${Math.max(24, hottestComponent.comp.y - 64)})`}>
+          <g
+            transform={`translate(${Math.min(545, hottestComponent.comp.x + 36)}, ${Math.max(
+              24,
+              hottestComponent.comp.y - 64
+            )})`}
+          >
             <rect
               width="228"
               height="68"

@@ -1,22 +1,29 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   Bot,
   Box,
   Cpu,
+  Download,
   Flame,
   GraduationCap,
   Pause,
   Play,
   Plus,
+  Redo2,
+  RotateCcw,
   SkipForward,
   Sparkles,
   Trash2,
+  Undo2,
+  Volume2,
+  VolumeX,
   Waypoints,
   Zap,
 } from "lucide-react";
+import { playSirenPulse } from "@/lib/sim/audio";
 import { CIRCUIT_PRESETS } from "@/lib/sim/presets";
 import { runCircuitSimulation } from "@/lib/sim/solver";
 import type {
@@ -52,6 +59,20 @@ const PALETTE_ITEMS: {
   { kind: "oled", label: "OLED 0x3C", defaultVal: 3.3, unit: "V", pins: ["VCC", "GND", "SDA"], badge: "I2C" },
 ];
 
+const WIRE_COLORS = [
+  { name: "Cyan", hex: "#22d3ee" },
+  { name: "Red (+V)", hex: "#ef4444" },
+  { name: "Ground", hex: "#475569" },
+  { name: "Amber", hex: "#f59e0b" },
+  { name: "Emerald", hex: "#10b981" },
+  { name: "Violet", hex: "#8b5cf6" },
+];
+
+interface HistorySnapshot {
+  components: CircuitComponent[];
+  wires: CircuitWire[];
+}
+
 export function FluxBenchApp() {
   const [mode, setMode] = useState<AppMode>("breadboard");
   const [presetId, setPresetId] = useState<string>(CIRCUIT_PRESETS[0].id);
@@ -66,10 +87,16 @@ export function FluxBenchApp() {
   const [firmwareCpp, setFirmwareCpp] = useState<string>(activeProject.firmwareCpp);
   const [firmwarePython, setFirmwarePython] = useState<string>(activeProject.firmwarePython);
 
+  // Undo / Redo Stacks
+  const [past, setPast] = useState<HistorySnapshot[]>([]);
+  const [future, setFuture] = useState<HistorySnapshot[]>([]);
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedWireId, setSelectedWireId] = useState<string | null>(null);
   const [wireMode, setWireMode] = useState(false);
-  const [wireStartId, setWireStartId] = useState<string | null>(null);
+  const [activeWireColor, setActiveWireColor] = useState<string>("#22d3ee");
   const [paletteSearch, setPaletteSearch] = useState("");
+  const [toast, setToast] = useState<string | null>(null);
 
   // Simulation controls & overlays
   const [isSimulating, setIsSimulating] = useState(true);
@@ -80,7 +107,6 @@ export function FluxBenchApp() {
   const [showVoltages, setShowVoltages] = useState(false);
   const [showProbes, setShowProbes] = useState(true);
 
-  // Environment & Bench PSU
   const [env, setEnv] = useState<EnvironmentState>({
     ambientTempC: 25.0,
     lightLux: 640,
@@ -89,29 +115,78 @@ export function FluxBenchApp() {
     tiltRoll: -1.8,
     batteryPct: 78,
     beamBlocked: false,
+    beamBlockPct: 0,
+    activePianoKey: null,
+    trafficPhase: "GREEN",
+    reactionGo: false,
+    soundEnabled: false,
   });
 
-  // Pending AI diff snapshot for MCP Revert/Accept
   const [aiSnapshot, setAiSnapshot] = useState<{
     components: CircuitComponent[];
     wires: CircuitWire[];
     firmwareCpp: string;
   } | null>(null);
 
-  const selectPreset = (newId: string) => {
+  const flashToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2400);
+  }, []);
+
+  const pushHistory = useCallback(() => {
+    setPast((prev) => [...prev.slice(-24), { components, wires }]);
+    setFuture([]);
+  }, [components, wires]);
+
+  const handleUndo = useCallback(() => {
+    setPast((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      setFuture((f) => [{ components, wires }, ...f.slice(0, 24)]);
+      setComponents(last.components);
+      setWires(last.wires);
+      flashToast("Undid last circuit edit");
+      return prev.slice(0, -1);
+    });
+  }, [components, wires, flashToast]);
+
+  const handleRedo = useCallback(() => {
+    setFuture((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev[0];
+      setPast((p) => [...p.slice(-24), { components, wires }]);
+      setComponents(next.components);
+      setWires(next.wires);
+      flashToast("Redid circuit edit");
+      return prev.slice(1);
+    });
+  }, [components, wires, flashToast]);
+
+  const selectPreset = useCallback((newId: string) => {
     const next = CIRCUIT_PRESETS.find((p) => p.id === newId);
     if (!next) return;
     setPresetId(newId);
-    setComponents(next.components.map((c) => ({ ...c, params: c.params ? { ...c.params } : undefined })));
+    setComponents(
+      next.components.map((c) => ({ ...c, params: c.params ? { ...c.params } : undefined }))
+    );
     setWires(next.wires.map((w) => ({ ...w })));
     setFirmwareCpp(next.firmwareCpp);
     setFirmwarePython(next.firmwarePython);
     setSelectedId(null);
+    setSelectedWireId(null);
     setAiSnapshot(null);
-    setEnv((e) => ({ ...e, beamBlocked: false }));
-  };
+    setPast([]);
+    setFuture([]);
+    setEnv((e) => ({
+      ...e,
+      beamBlocked: false,
+      beamBlockPct: 0,
+      activePianoKey: null,
+      trafficPhase: "GREEN",
+    }));
+  }, []);
 
-  // Simulation animation clock
+  // Main simulation animation clock
   useEffect(() => {
     if (!isSimulating) return;
     const id = window.setInterval(() => {
@@ -120,37 +195,98 @@ export function FluxBenchApp() {
     return () => window.clearInterval(id);
   }, [isSimulating, simSpeed]);
 
-  // Run real MNA + Thermal + Bode + Waveform simulation
+  // Automatic real-time Traffic Light phase cycling
+  useEffect(() => {
+    if (!isSimulating || presetId !== "traffic-light-quest") return;
+    const phases: ("GREEN" | "YELLOW" | "RED")[] = ["GREEN", "YELLOW", "RED"];
+    let idx = 0;
+    const id = window.setInterval(() => {
+      idx = (idx + 1) % phases.length;
+      setEnv((e) => ({ ...e, trafficPhase: phases[idx] }));
+    }, 1800);
+    return () => window.clearInterval(id);
+  }, [isSimulating, presetId]);
+
   const telemetry = useMemo(
     () => runCircuitSimulation(components, wires, env, simClockSec),
     [components, wires, env, simClockSec]
   );
+
+  // Real Web Audio Siren when sound is enabled and Laser Alarm buzzer triggers
+  useEffect(() => {
+    if (!env.soundEnabled || !isSimulating || telemetry.buzzerActiveHz <= 0) return;
+    if (env.activePianoKey !== null) return; // Piano plays per key tap
+    playSirenPulse();
+    const id = window.setInterval(() => {
+      playSirenPulse();
+    }, 650);
+    return () => window.clearInterval(id);
+  }, [env.soundEnabled, isSimulating, telemetry.buzzerActiveHz, env.activePianoKey]);
+
+  // Keyboard shortcuts (Space, W, Delete, Ctrl+Z, Ctrl+Y, Esc)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) {
+        return;
+      }
+      if (e.key === " ") {
+        e.preventDefault();
+        setIsSimulating((s) => !s);
+      } else if (e.key.toLowerCase() === "w" && !e.ctrlKey && !e.metaKey) {
+        setWireMode((w) => !w);
+      } else if (e.key === "Escape") {
+        setSelectedId(null);
+        setSelectedWireId(null);
+        setWireMode(false);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        handleRedo();
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        if (selectedId) {
+          pushHistory();
+          setComponents((prev) => prev.filter((c) => c.id !== selectedId));
+          setWires((prev) => prev.filter((w) => w.fromComp !== selectedId && w.toComp !== selectedId));
+          setSelectedId(null);
+        } else if (selectedWireId) {
+          pushHistory();
+          setWires((prev) => prev.filter((w) => w.id !== selectedWireId));
+          setSelectedWireId(null);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedId, selectedWireId, handleUndo, handleRedo, pushHistory]);
 
   const selectedComp = useMemo(
     () => components.find((c) => c.id === selectedId) ?? null,
     [components, selectedId]
   );
 
-  const mcuComp = useMemo(
-    () => components.find((c) => c.kind === "mcu"),
-    [components]
+  const selectedWire = useMemo(
+    () => wires.find((w) => w.id === selectedWireId) ?? null,
+    [wires, selectedWireId]
   );
 
-  const vsourceComp = useMemo(
-    () => components.find((c) => c.kind === "vsource"),
-    [components]
-  );
+  const mcuComp = useMemo(() => components.find((c) => c.kind === "mcu"), [components]);
+  const vsourceComp = useMemo(() => components.find((c) => c.kind === "vsource"), [components]);
 
   const handleAddComponent = (item: (typeof PALETTE_ITEMS)[number]) => {
+    pushHistory();
     const id = `${item.kind}_${Date.now().toString().slice(-3)}`;
     const newComp: CircuitComponent = {
       id,
       kind: item.kind,
       label: `${item.label} (${item.defaultVal}${item.unit})`,
-      x: 200 + ((components.length * 65) % 380),
-      y: 120 + ((components.length * 42) % 160),
-      schX: 180 + ((components.length * 60) % 340),
-      schY: 120 + ((components.length * 45) % 180),
+      x: 200 + ((components.length * 60) % 380),
+      y: 120 + ((components.length * 40) % 160),
+      schX: 180 + ((components.length * 55) % 340),
+      schY: 120 + ((components.length * 42) % 180),
       value: item.defaultVal,
       unit: item.unit,
       pins: item.pins,
@@ -163,38 +299,42 @@ export function FluxBenchApp() {
     };
     setComponents((prev) => [...prev, newComp]);
     setSelectedId(id);
+    setSelectedWireId(null);
+    flashToast(`Added ${item.label} — drag to position or click a pin to wire`);
   };
 
-  const handleWireClick = (compId: string) => {
-    if (!wireStartId) {
-      setWireStartId(compId);
-      return;
-    }
-    if (wireStartId === compId) {
-      setWireStartId(null);
-      return;
-    }
-    const c1 = components.find((c) => c.id === wireStartId);
-    const c2 = components.find((c) => c.id === compId);
-    if (c1 && c2) {
-      const newWire: CircuitWire = {
-        id: `w_${Date.now().toString().slice(-4)}`,
-        fromComp: c1.id,
-        fromPin: c1.pins[0],
-        toComp: c2.id,
-        toPin: c2.pins[0],
-        color: "#22d3ee",
-      };
-      setWires((prev) => [...prev, newWire]);
-    }
-    setWireStartId(null);
+  const handleConnectPins = (
+    from: { compId: string; pin: string },
+    to: { compId: string; pin: string }
+  ) => {
+    pushHistory();
+    const newWire: CircuitWire = {
+      id: `w_${Date.now().toString().slice(-4)}`,
+      fromComp: from.compId,
+      fromPin: from.pin,
+      toComp: to.compId,
+      toPin: to.pin,
+      color: activeWireColor,
+    };
+    setWires((prev) => [...prev, newWire]);
+    flashToast(`Connected ${from.compId}:${from.pin} → ${to.compId}:${to.pin}`);
+  };
+
+  const handleMoveComponent = (id: string, x: number, y: number) => {
+    setComponents((prev) => prev.map((c) => (c.id === id ? { ...c, x, y } : c)));
   };
 
   const handleDeleteSelected = () => {
-    if (!selectedId) return;
-    setComponents((prev) => prev.filter((c) => c.id !== selectedId));
-    setWires((prev) => prev.filter((w) => w.fromComp !== selectedId && w.toComp !== selectedId));
-    setSelectedId(null);
+    if (selectedId) {
+      pushHistory();
+      setComponents((prev) => prev.filter((c) => c.id !== selectedId));
+      setWires((prev) => prev.filter((w) => w.fromComp !== selectedId && w.toComp !== selectedId));
+      setSelectedId(null);
+    } else if (selectedWireId) {
+      pushHistory();
+      setWires((prev) => prev.filter((w) => w.id !== selectedWireId));
+      setSelectedWireId(null);
+    }
   };
 
   const handleUpdateCompValue = (compId: string, value: number) => {
@@ -220,9 +360,30 @@ export function FluxBenchApp() {
     );
   };
 
+  const handleExportProjectJson = () => {
+    const payload = {
+      app: "FluxBench v1",
+      name: activeProject.name,
+      components,
+      wires,
+      firmwareCpp,
+      firmwarePython,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${activeProject.id}.fluxbench.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    flashToast("Exported circuit project JSON");
+  };
+
   const handlePlaceDropZone = (compId: string) => {
+    pushHistory();
     setComponents((prev) => prev.map((c) => (c.id === compId ? { ...c, placed: true } : c)));
     setIsSimulating(true);
+    flashToast("Component snapped into Row 14!");
   };
 
   const handleApplyAiPatch = (
@@ -242,6 +403,7 @@ export function FluxBenchApp() {
     setComponents((prev) => prev.map((c) => ({ ...c, highlightedByAi: false })));
     setWires((prev) => prev.map((w) => ({ ...w, highlightedByAi: false })));
     setAiSnapshot(null);
+    flashToast("Accepted AI prototype changes");
   };
 
   const handleRevertAiDiff = () => {
@@ -250,10 +412,10 @@ export function FluxBenchApp() {
     setWires(aiSnapshot.wires);
     setFirmwareCpp(aiSnapshot.firmwareCpp);
     setAiSnapshot(null);
+    flashToast("Reverted AI prototype changes");
   };
 
   const isKidsSurface = mode === "academy";
-
   const filteredPalette = PALETTE_ITEMS.filter((p) =>
     p.label.toLowerCase().includes(paletteSearch.toLowerCase())
   );
@@ -293,13 +455,13 @@ export function FluxBenchApp() {
                     : "bg-cyan-500/15 text-cyan-300"
                 }`}
               >
-                v1.0
+                v1.1
               </span>
             </div>
             <select
               value={presetId}
               onChange={(e) => selectPreset(e.target.value)}
-              className={`text-xs truncate max-w-[200px] sm:max-w-[250px] bg-transparent focus:outline-none cursor-pointer ${
+              className={`text-xs truncate max-w-[200px] sm:max-w-[240px] bg-transparent focus:outline-none cursor-pointer ${
                 isKidsSurface ? "text-slate-600" : "text-slate-400"
               }`}
             >
@@ -361,10 +523,11 @@ export function FluxBenchApp() {
           })}
         </nav>
 
-        {/* Right: Simulation Transport Controls */}
-        <div className="flex items-center gap-2 text-xs">
+        {/* Right: Simulation Transport + Audio + Undo/Export */}
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <button
             onClick={() => setIsSimulating((s) => !s)}
+            title="Play/Pause (Space)"
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition cursor-pointer ${
               isSimulating
                 ? "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
@@ -387,6 +550,73 @@ export function FluxBenchApp() {
             <SkipForward className="w-4 h-4" />
           </button>
 
+          <button
+            onClick={() => setEnv((e) => ({ ...e, soundEnabled: !e.soundEnabled }))}
+            title="Toggle Buzzer Audio"
+            className={`p-1.5 rounded-xl border cursor-pointer ${
+              env.soundEnabled
+                ? "bg-cyan-500/20 border-cyan-500/40 text-cyan-400"
+                : isKidsSurface
+                ? "bg-white border-slate-200 text-slate-500"
+                : "bg-[#171c28] border-[#262c3a] text-slate-400"
+            }`}
+          >
+            {env.soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          </button>
+
+          <button
+            onClick={handleUndo}
+            disabled={past.length === 0}
+            title="Undo (Ctrl+Z)"
+            className={`p-1.5 rounded-xl border disabled:opacity-35 cursor-pointer ${
+              isKidsSurface
+                ? "bg-white border-slate-200 text-slate-700"
+                : "bg-[#171c28] border-[#262c3a] text-slate-300"
+            }`}
+          >
+            <Undo2 className="w-4 h-4" />
+          </button>
+
+          <button
+            onClick={handleRedo}
+            disabled={future.length === 0}
+            title="Redo (Ctrl+Y)"
+            className={`p-1.5 rounded-xl border disabled:opacity-35 cursor-pointer ${
+              isKidsSurface
+                ? "bg-white border-slate-200 text-slate-700"
+                : "bg-[#171c28] border-[#262c3a] text-slate-300"
+            }`}
+          >
+            <Redo2 className="w-4 h-4" />
+          </button>
+
+          <button
+            onClick={handleExportProjectJson}
+            title="Export Circuit JSON"
+            className={`p-1.5 rounded-xl border cursor-pointer ${
+              isKidsSurface
+                ? "bg-white border-slate-200 text-slate-700"
+                : "bg-[#171c28] border-[#262c3a] text-slate-300"
+            }`}
+          >
+            <Download className="w-4 h-4" />
+          </button>
+
+          <button
+            onClick={() => {
+              selectPreset(presetId);
+              flashToast("Circuit reset to preset defaults");
+            }}
+            title="Reset Preset"
+            className={`p-1.5 rounded-xl border cursor-pointer ${
+              isKidsSurface
+                ? "bg-white border-slate-200 text-slate-700"
+                : "bg-[#171c28] border-[#262c3a] text-slate-300"
+            }`}
+          >
+            <RotateCcw className="w-4 h-4" />
+          </button>
+
           <select
             value={simSpeed}
             onChange={(e) => setSimSpeed(Number(e.target.value))}
@@ -404,11 +634,18 @@ export function FluxBenchApp() {
         </div>
       </header>
 
+      {/* Subtle Floating Toast Feedback */}
+      {toast && (
+        <div className="fixed bottom-4 right-4 z-50 px-4 py-2 rounded-xl bg-slate-900/95 border border-cyan-500/40 text-cyan-200 text-xs font-mono shadow-xl backdrop-blur">
+          ✓ {toast}
+        </div>
+      )}
+
       {/* Main Content Area */}
       <main className="max-w-[1480px] mx-auto p-3 sm:p-5 space-y-4">
         {mode === "breadboard" && (
           <>
-            {/* Overlay Controls & Live Status Bar */}
+            {/* Overlay Controls, Wire Color Picker & Live Status Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
@@ -452,10 +689,8 @@ export function FluxBenchApp() {
                   Probes
                 </button>
                 <button
-                  onClick={() => {
-                    setWireMode((w) => !w);
-                    setWireStartId(null);
-                  }}
+                  onClick={() => setWireMode((w) => !w)}
+                  title="Wire Tool (W)"
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border cursor-pointer ${
                     wireMode
                       ? "bg-amber-500 text-slate-950 border-amber-400 font-semibold"
@@ -463,12 +698,30 @@ export function FluxBenchApp() {
                   }`}
                 >
                   <Waypoints className="w-3 h-3" />
-                  {wireMode
-                    ? wireStartId
-                      ? "Click 2nd part to connect..."
-                      : "Wire Tool: Click 1st part"
-                    : "Wire Tool"}
+                  {wireMode ? "Wiring Active (W)" : "Wire Tool (W)"}
                 </button>
+
+                {/* Wire Color Swatches */}
+                <div className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#141821] border border-[#262c3a]">
+                  {WIRE_COLORS.map((wc) => (
+                    <button
+                      key={wc.hex}
+                      title={`Wire Color: ${wc.name}`}
+                      onClick={() => {
+                        setActiveWireColor(wc.hex);
+                        if (selectedWireId) {
+                          setWires((prev) =>
+                            prev.map((w) => (w.id === selectedWireId ? { ...w, color: wc.hex } : w))
+                          );
+                        }
+                      }}
+                      className={`w-3.5 h-3.5 rounded-full transition cursor-pointer ${
+                        activeWireColor === wc.hex ? "ring-2 ring-white scale-110" : "opacity-75 hover:opacity-100"
+                      }`}
+                      style={{ backgroundColor: wc.hex }}
+                    />
+                  ))}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-400">
@@ -496,9 +749,9 @@ export function FluxBenchApp() {
               </div>
             </div>
 
-            {/* Workbench Grid: Left Component Library + Center Canvas + Right Inspector */}
+            {/* Workbench Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              {/* Left Sidebar: Component Palette */}
+              {/* Left Sidebar: Component Palette + Inspector */}
               <aside className="lg:col-span-3 rounded-2xl bg-[#141821] border border-[#262c3a] p-3 space-y-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold uppercase tracking-wider text-slate-400 text-[11px]">
@@ -531,7 +784,7 @@ export function FluxBenchApp() {
                   ))}
                 </div>
 
-                {/* Live Inspector for Selected Component */}
+                {/* Live Inspector for Selected Component OR Selected Wire */}
                 {selectedComp ? (
                   <div className="rounded-xl bg-[#0d1017] border border-cyan-500/40 p-3 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between">
@@ -539,7 +792,7 @@ export function FluxBenchApp() {
                       <button
                         onClick={handleDeleteSelected}
                         className="text-rose-400 hover:text-rose-300 p-1 cursor-pointer"
-                        title="Remove component"
+                        title="Remove component (Delete)"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -648,10 +901,37 @@ export function FluxBenchApp() {
                       </div>
                     )}
                   </div>
+                ) : selectedWire ? (
+                  <div className="rounded-xl bg-[#0d1017] border border-cyan-500/40 p-3 space-y-2 text-xs font-mono">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-cyan-300">
+                        Wire {selectedWire.netName ?? selectedWire.id}
+                      </span>
+                      <button
+                        onClick={handleDeleteSelected}
+                        className="text-rose-400 hover:text-rose-300 p-1 cursor-pointer"
+                        title="Delete Wire (Delete)"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="text-slate-400">
+                      {selectedWire.fromComp}:{selectedWire.fromPin} → {selectedWire.toComp}:
+                      {selectedWire.toPin}
+                    </div>
+                    <div className="text-emerald-300">
+                      Est. Current:{" "}
+                      {((telemetry.wireCurrents[selectedWire.id]?.currentA ?? 0) * 1000).toFixed(1)} mA
+                    </div>
+                  </div>
                 ) : (
-                  <div className="rounded-xl bg-[#0d1017] border border-[#232938] p-3 text-xs text-slate-400">
-                    Click any component on the breadboard to inspect live SPICE metrics or tune
-                    resistance, PWM duty, or knob position.
+                  <div className="rounded-xl bg-[#0d1017] border border-[#232938] p-3 text-xs text-slate-400 space-y-1">
+                    <div>
+                      <strong className="text-slate-200">Pro Tips:</strong> Drag any part smoothly
+                      with grid snap, click pin dots to draw wires, or press{" "}
+                      <kbd className="px-1 py-0.5 rounded bg-slate-800 text-cyan-300">Space</kbd> to
+                      play/pause.
+                    </div>
                   </div>
                 )}
               </aside>
@@ -664,16 +944,19 @@ export function FluxBenchApp() {
                   telemetry={telemetry}
                   env={env}
                   selectedId={selectedId}
+                  selectedWireId={selectedWireId}
                   onSelectComponent={setSelectedId}
+                  onSelectWire={setSelectedWireId}
+                  onMoveComponent={handleMoveComponent}
                   onPlaceDropZone={handlePlaceDropZone}
+                  onConnectPins={handleConnectPins}
                   isSimulating={isSimulating}
                   showCurrentFlow={showCurrentFlow}
                   showThermal={showThermal}
                   showVoltages={showVoltages}
                   showProbes={showProbes}
                   wireMode={wireMode}
-                  wireStartId={wireStartId}
-                  onWireClickComponent={handleWireClick}
+                  activeWireColor={activeWireColor}
                 />
 
                 <OscilloscopeDock
@@ -764,6 +1047,9 @@ export function FluxBenchApp() {
             onSelectPreset={selectPreset}
             onPlaceDropZone={handlePlaceDropZone}
             onChangeEnv={(patch) => setEnv((e) => ({ ...e, ...patch }))}
+            onChangePsuVoltage={(v) => {
+              if (vsourceComp) handleUpdateCompValue(vsourceComp.id, v);
+            }}
             onToggleSim={() => setIsSimulating((s) => !s)}
             onLaunchMcp={() => {
               selectPreset("smart-plant-mcp");
@@ -772,7 +1058,6 @@ export function FluxBenchApp() {
           />
         )}
 
-        {/* DRC Warnings Banner if any */}
         {telemetry.drcIssues.length > 0 && mode !== "academy" && (
           <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200">
             <div className="flex items-center gap-2">
