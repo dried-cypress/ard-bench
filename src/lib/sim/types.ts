@@ -8,34 +8,47 @@ export type AppMode =
 
 export type ComponentKind =
   | "vsource"
+  | "battery_aa"
+  | "battery_coin"
+  | "battery_lipo"
+  | "battery_9v"
   | "resistor"
   | "capacitor"
   | "inductor"
   | "led"
+  | "rgb_led"
+  | "diode"
   | "mosfet"
+  | "bjt"
+  | "opamp"
   | "potentiometer"
+  | "switch"
+  | "button"
   | "mcu"
   | "ldr"
+  | "temp_sensor"
+  | "ultrasonic"
   | "buzzer"
   | "oled"
+  | "seven_seg"
   | "motor"
+  | "servo"
   | "moisture"
-  | "button"
   | "ground";
 
 export interface CircuitComponent {
   id: string;
   kind: ComponentKind;
   label: string;
-  x: number; // Breadboard canvas coordinates (0..820)
-  y: number; // Breadboard canvas coordinates (0..400)
-  schX: number; // Schematic coordinates (0..640)
-  schY: number; // Schematic coordinates (0..380)
+  x: number;
+  y: number;
+  schX: number;
+  schY: number;
   value: number;
   unit: string;
   pins: string[];
   params?: {
-    ledColor?: "emerald" | "amber" | "rose" | "cyan";
+    ledColor?: "emerald" | "amber" | "rose" | "cyan" | "violet";
     forwardV?: number;
     maxPowerW?: number;
     rThetaJa?: number;
@@ -45,8 +58,12 @@ export interface CircuitComponent {
     rdsOn?: number;
     coilOhms?: number;
     currentLimitA?: number;
+    internalEsr?: number;
+    capacityMah?: number;
     noteHz?: number;
     pressed?: boolean;
+    closed?: boolean; // For slide switch
+    distanceCm?: number; // For ultrasonic sensor
   };
   highlightedByAi?: boolean;
   optionalDropZone?: boolean;
@@ -72,8 +89,8 @@ export interface EnvironmentState {
   tiltRoll: number;
   batteryPct: number;
   beamBlocked: boolean;
-  beamBlockPct: number; // 0..100 continuous hand position
-  activePianoKey: number | null; // 0..3 for Banana Piano
+  beamBlockPct: number;
+  activePianoKey: number | null;
   trafficPhase: "GREEN" | "YELLOW" | "RED";
   reactionGo: boolean;
   soundEnabled: boolean;
@@ -90,6 +107,7 @@ export interface ComponentTelemetry {
   soaWarning: boolean;
   litIntensity: number;
   stateLabel: string;
+  servoAngleDeg?: number;
 }
 
 export interface DrcIssue {
@@ -151,7 +169,14 @@ export interface CircuitProject {
     id: string;
     title: string;
     hint: string;
-    checkType: "placed" | "beamBlocked" | "simRunning" | "alwaysDone" | "pianoPlayed" | "soilWatered" | "coolMosfet";
+    checkType:
+      | "placed"
+      | "beamBlocked"
+      | "simRunning"
+      | "alwaysDone"
+      | "pianoPlayed"
+      | "soilWatered"
+      | "coolMosfet";
     targetComponentId?: string;
   }[];
   kidExplainer?: string;

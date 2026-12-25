@@ -7,6 +7,7 @@ import {
   Box,
   Cpu,
   Download,
+  Eraser,
   Flame,
   GraduationCap,
   Pause,
@@ -25,7 +26,7 @@ import {
 } from "lucide-react";
 import { playSirenPulse } from "@/lib/sim/audio";
 import { CIRCUIT_PRESETS } from "@/lib/sim/presets";
-import { runCircuitSimulation } from "@/lib/sim/solver";
+import { isBatteryOrSource, runCircuitSimulation } from "@/lib/sim/solver";
 import type {
   AppMode,
   CircuitComponent,
@@ -41,22 +42,58 @@ import { OscilloscopeDock } from "./OscilloscopeDock";
 import { PcbSandboxView } from "./PcbSandboxView";
 import { SchematicCodeView } from "./SchematicCodeView";
 
-const PALETTE_ITEMS: {
+type PaletteCategory = "All" | "Power" | "Passives" | "ICs" | "Sensors" | "Outputs";
+
+interface PaletteItem {
   kind: ComponentKind;
+  category: Exclude<PaletteCategory, "All">;
   label: string;
   defaultVal: number;
   unit: string;
   pins: string[];
   badge: string;
-}[] = [
-  { kind: "resistor", label: "Resistor", defaultVal: 330, unit: "Ω", pins: ["A", "B"], badge: "SPICE" },
-  { kind: "capacitor", label: "Capacitor", defaultVal: 10, unit: "µF", pins: ["+", "-"], badge: "SPICE" },
-  { kind: "led", label: "LED (Cyan)", defaultVal: 2.2, unit: "V", pins: ["+", "-"], badge: "SPICE" },
-  { kind: "mosfet", label: "MOSFET N-Ch", defaultVal: 40, unit: "V", pins: ["G", "D", "S"], badge: "SPICE" },
-  { kind: "potentiometer", label: "Potentiometer", defaultVal: 10000, unit: "Ω", pins: ["1", "W", "3"], badge: "SPICE" },
-  { kind: "buzzer", label: "Piezo Buzzer", defaultVal: 5, unit: "V", pins: ["+", "-"], badge: "AUDIO" },
-  { kind: "motor", label: "DC Motor", defaultVal: 12, unit: "V", pins: ["+", "-"], badge: "MECH" },
-  { kind: "oled", label: "OLED 0x3C", defaultVal: 3.3, unit: "V", pins: ["VCC", "GND", "SDA"], badge: "I2C" },
+  params?: CircuitComponent["params"];
+}
+
+const PALETTE_ITEMS: PaletteItem[] = [
+  // Power & Batteries
+  { kind: "battery_aa", category: "Power", label: "AA Battery", defaultVal: 1.5, unit: "V", pins: ["+", "-"], badge: "1.5V", params: { capacityMah: 2400, internalEsr: 0.25 } },
+  { kind: "battery_coin", category: "Power", label: "CR2032 Coin", defaultVal: 3.0, unit: "V", pins: ["+", "-"], badge: "3.0V", params: { capacityMah: 225, internalEsr: 15 } },
+  { kind: "battery_lipo", category: "Power", label: "LiPo Pack", defaultVal: 3.7, unit: "V", pins: ["+", "-"], badge: "3.7V", params: { capacityMah: 2000, internalEsr: 0.09 } },
+  { kind: "battery_9v", category: "Power", label: "9V Battery", defaultVal: 9.0, unit: "V", pins: ["+", "-"], badge: "9.0V", params: { capacityMah: 550, internalEsr: 1.5 } },
+  { kind: "vsource", category: "Power", label: "Bench PSU", defaultVal: 5.0, unit: "V", pins: ["+", "-"], badge: "REG", params: { currentLimitA: 2.0 } },
+  { kind: "ground", category: "Power", label: "Ground (GND)", defaultVal: 0, unit: "V", pins: ["GND"], badge: "0V" },
+
+  // Passives & Controls
+  { kind: "resistor", category: "Passives", label: "Resistor", defaultVal: 330, unit: "Ω", pins: ["A", "B"], badge: "SPICE" },
+  { kind: "capacitor", category: "Passives", label: "Capacitor", defaultVal: 10, unit: "µF", pins: ["+", "-"], badge: "SPICE" },
+  { kind: "inductor", category: "Passives", label: "Inductor", defaultVal: 47, unit: "µH", pins: ["A", "B"], badge: "SPICE" },
+  { kind: "potentiometer", category: "Passives", label: "Potentiometer", defaultVal: 10000, unit: "Ω", pins: ["1", "W", "3"], badge: "KNOB", params: { wiperPct: 50 } },
+  { kind: "switch", category: "Passives", label: "Slide Switch", defaultVal: 0, unit: "Ω", pins: ["A", "B"], badge: "ON/OFF", params: { closed: true } },
+  { kind: "button", category: "Passives", label: "Pushbutton", defaultVal: 0, unit: "Ω", pins: ["A", "B"], badge: "TACT", params: { pressed: false } },
+
+  // Semiconductors & ICs
+  { kind: "diode", category: "ICs", label: "Diode 1N4148", defaultVal: 0.7, unit: "V", pins: ["A", "K"], badge: "SPICE" },
+  { kind: "mosfet", category: "ICs", label: "MOSFET N-Ch", defaultVal: 40, unit: "V", pins: ["G", "D", "S"], badge: "POWER", params: { rdsOn: 0.45, maxPowerW: 1.8, rThetaJa: 36 } },
+  { kind: "bjt", category: "ICs", label: "NPN 2N2222", defaultVal: 40, unit: "V", pins: ["B", "C", "E"], badge: "BJT" },
+  { kind: "opamp", category: "ICs", label: "Op-Amp LM358", defaultVal: 5, unit: "V", pins: ["IN+", "IN-", "OUT"], badge: "ANALOG" },
+  { kind: "mcu", category: "ICs", label: "ESP32-S3 MCU", defaultVal: 3.3, unit: "V", pins: ["3V3", "PWM", "D8", "GND"], badge: "MCU", params: { pwmDuty: 62, pwmFreqHz: 1000 } },
+
+  // Sensors
+  { kind: "ldr", category: "Sensors", label: "Light LDR", defaultVal: 1000, unit: "Ω", pins: ["A", "B"], badge: "LUX" },
+  { kind: "temp_sensor", category: "Sensors", label: "Temp TMP36", defaultVal: 25, unit: "°C", pins: ["VCC", "OUT", "GND"], badge: "TEMP" },
+  { kind: "ultrasonic", category: "Sensors", label: "Ultrasonic", defaultVal: 42, unit: "cm", pins: ["VCC", "ECHO", "GND"], badge: "DIST", params: { distanceCm: 42 } },
+  { kind: "moisture", category: "Sensors", label: "Soil Moisture", defaultVal: 32, unit: "%", pins: ["VCC", "SIG"], badge: "SOIL" },
+
+  // Outputs & Displays
+  { kind: "led", category: "Outputs", label: "Red LED", defaultVal: 2.0, unit: "V", pins: ["+", "-"], badge: "LED", params: { ledColor: "rose", forwardV: 2.0 } },
+  { kind: "led", category: "Outputs", label: "Green LED", defaultVal: 2.0, unit: "V", pins: ["+", "-"], badge: "LED", params: { ledColor: "emerald", forwardV: 2.0 } },
+  { kind: "rgb_led", category: "Outputs", label: "RGB LED", defaultVal: 2.2, unit: "V", pins: ["R", "G", "B", "GND"], badge: "RGB" },
+  { kind: "buzzer", category: "Outputs", label: "Piezo Buzzer", defaultVal: 5, unit: "V", pins: ["+", "-"], badge: "AUDIO" },
+  { kind: "motor", category: "Outputs", label: "DC Motor", defaultVal: 12, unit: "V", pins: ["+", "-"], badge: "MECH" },
+  { kind: "servo", category: "Outputs", label: "Micro Servo", defaultVal: 5, unit: "V", pins: ["VCC", "PWM", "GND"], badge: "SG90" },
+  { kind: "oled", category: "Outputs", label: "OLED 0x3C", defaultVal: 3.3, unit: "V", pins: ["VCC", "GND", "SDA"], badge: "I2C" },
+  { kind: "seven_seg", category: "Outputs", label: "7-Segment", defaultVal: 5, unit: "V", pins: ["+", "-"], badge: "DISP" },
 ];
 
 const WIRE_COLORS = [
@@ -87,7 +124,6 @@ export function FluxBenchApp() {
   const [firmwareCpp, setFirmwareCpp] = useState<string>(activeProject.firmwareCpp);
   const [firmwarePython, setFirmwarePython] = useState<string>(activeProject.firmwarePython);
 
-  // Undo / Redo Stacks
   const [past, setPast] = useState<HistorySnapshot[]>([]);
   const [future, setFuture] = useState<HistorySnapshot[]>([]);
 
@@ -96,9 +132,9 @@ export function FluxBenchApp() {
   const [wireMode, setWireMode] = useState(false);
   const [activeWireColor, setActiveWireColor] = useState<string>("#22d3ee");
   const [paletteSearch, setPaletteSearch] = useState("");
+  const [paletteCat, setPaletteCat] = useState<PaletteCategory>("All");
   const [toast, setToast] = useState<string | null>(null);
 
-  // Simulation controls & overlays
   const [isSimulating, setIsSimulating] = useState(true);
   const [simSpeed, setSimSpeed] = useState(1.0);
   const [simClockSec, setSimClockSec] = useState(0);
@@ -130,7 +166,7 @@ export function FluxBenchApp() {
 
   const flashToast = useCallback((msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2400);
+    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2500);
   }, []);
 
   const pushHistory = useCallback(() => {
@@ -145,7 +181,7 @@ export function FluxBenchApp() {
       setFuture((f) => [{ components, wires }, ...f.slice(0, 24)]);
       setComponents(last.components);
       setWires(last.wires);
-      flashToast("Undid last circuit edit");
+      flashToast("Undid last edit");
       return prev.slice(0, -1);
     });
   }, [components, wires, flashToast]);
@@ -157,10 +193,21 @@ export function FluxBenchApp() {
       setPast((p) => [...p.slice(-24), { components, wires }]);
       setComponents(next.components);
       setWires(next.wires);
-      flashToast("Redid circuit edit");
+      flashToast("Redid edit");
       return prev.slice(1);
     });
   }, [components, wires, flashToast]);
+
+  const handleClearBoard = useCallback(() => {
+    if (components.length === 0 && wires.length === 0) return;
+    pushHistory();
+    setComponents([]);
+    setWires([]);
+    setSelectedId(null);
+    setSelectedWireId(null);
+    setAiSnapshot(null);
+    flashToast("Board cleared — press Ctrl+Z anytime to undo");
+  }, [components.length, wires.length, pushHistory, flashToast]);
 
   const selectPreset = useCallback((newId: string) => {
     const next = CIRCUIT_PRESETS.find((p) => p.id === newId);
@@ -186,7 +233,6 @@ export function FluxBenchApp() {
     }));
   }, []);
 
-  // Main simulation animation clock
   useEffect(() => {
     if (!isSimulating) return;
     const id = window.setInterval(() => {
@@ -195,7 +241,6 @@ export function FluxBenchApp() {
     return () => window.clearInterval(id);
   }, [isSimulating, simSpeed]);
 
-  // Automatic real-time Traffic Light phase cycling
   useEffect(() => {
     if (!isSimulating || presetId !== "traffic-light-quest") return;
     const phases: ("GREEN" | "YELLOW" | "RED")[] = ["GREEN", "YELLOW", "RED"];
@@ -212,10 +257,9 @@ export function FluxBenchApp() {
     [components, wires, env, simClockSec]
   );
 
-  // Real Web Audio Siren when sound is enabled and Laser Alarm buzzer triggers
   useEffect(() => {
     if (!env.soundEnabled || !isSimulating || telemetry.buzzerActiveHz <= 0) return;
-    if (env.activePianoKey !== null) return; // Piano plays per key tap
+    if (env.activePianoKey !== null) return;
     playSirenPulse();
     const id = window.setInterval(() => {
       playSirenPulse();
@@ -223,7 +267,6 @@ export function FluxBenchApp() {
     return () => window.clearInterval(id);
   }, [env.soundEnabled, isSimulating, telemetry.buzzerActiveHz, env.activePianoKey]);
 
-  // Keyboard shortcuts (Space, W, Delete, Ctrl+Z, Ctrl+Y, Esc)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -274,33 +317,39 @@ export function FluxBenchApp() {
   );
 
   const mcuComp = useMemo(() => components.find((c) => c.kind === "mcu"), [components]);
-  const vsourceComp = useMemo(() => components.find((c) => c.kind === "vsource"), [components]);
+  const vsourceComp = useMemo(
+    () => components.find((c) => isBatteryOrSource(c.kind)),
+    [components]
+  );
 
-  const handleAddComponent = (item: (typeof PALETTE_ITEMS)[number]) => {
+  const handleAddComponent = (item: PaletteItem) => {
     pushHistory();
     const id = `${item.kind}_${Date.now().toString().slice(-3)}`;
+    const idx = components.length;
+    const col = idx % 5;
+    const row = Math.floor(idx / 5) % 3;
     const newComp: CircuitComponent = {
       id,
       kind: item.kind,
-      label: `${item.label} (${item.defaultVal}${item.unit})`,
-      x: 200 + ((components.length * 60) % 380),
-      y: 120 + ((components.length * 40) % 160),
-      schX: 180 + ((components.length * 55) % 340),
-      schY: 120 + ((components.length * 42) % 180),
+      label:
+        item.kind === "ground"
+          ? "GND"
+          : item.unit && item.defaultVal > 0
+          ? `${item.label} (${item.defaultVal}${item.unit})`
+          : item.label,
+      x: 170 + col * 115,
+      y: 120 + row * 85,
+      schX: 130 + col * 110,
+      schY: 110 + row * 90,
       value: item.defaultVal,
       unit: item.unit,
       pins: item.pins,
-      params:
-        item.kind === "led"
-          ? { ledColor: "cyan", forwardV: 2.2 }
-          : item.kind === "potentiometer"
-          ? { wiperPct: 50 }
-          : undefined,
+      params: item.params ? { ...item.params } : undefined,
     };
     setComponents((prev) => [...prev, newComp]);
     setSelectedId(id);
     setSelectedWireId(null);
-    flashToast(`Added ${item.label} — drag to position or click a pin to wire`);
+    flashToast(`Added ${item.label}`);
   };
 
   const handleConnectPins = (
@@ -317,11 +366,29 @@ export function FluxBenchApp() {
       color: activeWireColor,
     };
     setWires((prev) => [...prev, newWire]);
-    flashToast(`Connected ${from.compId}:${from.pin} → ${to.compId}:${to.pin}`);
+    flashToast(`Wired ${from.compId}:${from.pin} → ${to.compId}:${to.pin}`);
   };
 
   const handleMoveComponent = (id: string, x: number, y: number) => {
     setComponents((prev) => prev.map((c) => (c.id === id ? { ...c, x, y } : c)));
+  };
+
+  const handleToggleInteractive = (id: string) => {
+    setComponents((prev) =>
+      prev.map((c) => {
+        if (c.id !== id) return c;
+        if (c.kind === "switch") {
+          const nextClosed = c.params?.closed === false;
+          flashToast(`${c.label}: ${nextClosed ? "ON (Closed)" : "OFF (Open)"}`);
+          return { ...c, params: { ...c.params, closed: nextClosed } };
+        }
+        if (c.kind === "button") {
+          const nextPressed = !c.params?.pressed;
+          return { ...c, params: { ...c.params, pressed: nextPressed } };
+        }
+        return c;
+      })
+    );
   };
 
   const handleDeleteSelected = () => {
@@ -344,7 +411,12 @@ export function FluxBenchApp() {
           ? {
               ...c,
               value,
-              label: c.kind === "resistor" ? `R (${value}Ω)` : c.label,
+              label:
+                c.kind === "resistor"
+                  ? `R (${value}Ω)`
+                  : c.kind === "capacitor"
+                  ? `C (${value}µF)`
+                  : c.label,
             }
           : c
       )
@@ -362,7 +434,7 @@ export function FluxBenchApp() {
 
   const handleExportProjectJson = () => {
     const payload = {
-      app: "FluxBench v1",
+      app: "FluxBench v1.2",
       name: activeProject.name,
       components,
       wires,
@@ -376,7 +448,7 @@ export function FluxBenchApp() {
     a.download = `${activeProject.id}.fluxbench.json`;
     a.click();
     URL.revokeObjectURL(url);
-    flashToast("Exported circuit project JSON");
+    flashToast("Exported circuit JSON");
   };
 
   const handlePlaceDropZone = (compId: string) => {
@@ -403,7 +475,7 @@ export function FluxBenchApp() {
     setComponents((prev) => prev.map((c) => ({ ...c, highlightedByAi: false })));
     setWires((prev) => prev.map((w) => ({ ...w, highlightedByAi: false })));
     setAiSnapshot(null);
-    flashToast("Accepted AI prototype changes");
+    flashToast("Accepted AI prototype");
   };
 
   const handleRevertAiDiff = () => {
@@ -412,13 +484,17 @@ export function FluxBenchApp() {
     setWires(aiSnapshot.wires);
     setFirmwareCpp(aiSnapshot.firmwareCpp);
     setAiSnapshot(null);
-    flashToast("Reverted AI prototype changes");
+    flashToast("Reverted AI prototype");
   };
 
   const isKidsSurface = mode === "academy";
-  const filteredPalette = PALETTE_ITEMS.filter((p) =>
-    p.label.toLowerCase().includes(paletteSearch.toLowerCase())
-  );
+  const filteredPalette = PALETTE_ITEMS.filter((p) => {
+    const catMatch = paletteCat === "All" || p.category === paletteCat;
+    const textMatch =
+      p.label.toLowerCase().includes(paletteSearch.toLowerCase()) ||
+      p.badge.toLowerCase().includes(paletteSearch.toLowerCase());
+    return catMatch && textMatch;
+  });
 
   return (
     <div
@@ -455,7 +531,7 @@ export function FluxBenchApp() {
                     : "bg-cyan-500/15 text-cyan-300"
                 }`}
               >
-                v1.1
+                v1.2
               </span>
             </div>
             <select
@@ -523,7 +599,7 @@ export function FluxBenchApp() {
           })}
         </nav>
 
-        {/* Right: Simulation Transport + Audio + Undo/Export */}
+        {/* Right: Simulation Transport + Audio + Clear/Undo/Export */}
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <button
             onClick={() => setIsSimulating((s) => !s)}
@@ -591,6 +667,20 @@ export function FluxBenchApp() {
           </button>
 
           <button
+            onClick={handleClearBoard}
+            disabled={components.length === 0}
+            title="Clear Entire Board (Undoable)"
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-medium disabled:opacity-35 transition cursor-pointer ${
+              isKidsSurface
+                ? "bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700"
+                : "bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/35 text-rose-300"
+            }`}
+          >
+            <Eraser className="w-3.5 h-3.5" />
+            <span>Clear Board</span>
+          </button>
+
+          <button
             onClick={handleExportProjectJson}
             title="Export Circuit JSON"
             className={`p-1.5 rounded-xl border cursor-pointer ${
@@ -605,7 +695,7 @@ export function FluxBenchApp() {
           <button
             onClick={() => {
               selectPreset(presetId);
-              flashToast("Circuit reset to preset defaults");
+              flashToast("Circuit restored to preset");
             }}
             title="Reset Preset"
             className={`p-1.5 rounded-xl border cursor-pointer ${
@@ -634,7 +724,6 @@ export function FluxBenchApp() {
         </div>
       </header>
 
-      {/* Subtle Floating Toast Feedback */}
       {toast && (
         <div className="fixed bottom-4 right-4 z-50 px-4 py-2 rounded-xl bg-slate-900/95 border border-cyan-500/40 text-cyan-200 text-xs font-mono shadow-xl backdrop-blur">
           ✓ {toast}
@@ -751,44 +840,76 @@ export function FluxBenchApp() {
 
             {/* Workbench Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              {/* Left Sidebar: Component Palette + Inspector */}
-              <aside className="lg:col-span-3 rounded-2xl bg-[#141821] border border-[#262c3a] p-3 space-y-3">
+              {/* Left Sidebar: Categorized Component Library + Inspector */}
+              <aside className="lg:col-span-3 rounded-2xl bg-[#141821] border border-[#262c3a] p-3 space-y-2.5 flex flex-col">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold uppercase tracking-wider text-slate-400 text-[11px]">
-                    Components
+                    Components ({PALETTE_ITEMS.length})
                   </span>
                   <span className="font-mono text-[10px] text-cyan-400">Click to Add</span>
                 </div>
+
                 <input
                   type="text"
                   value={paletteSearch}
                   onChange={(e) => setPaletteSearch(e.target.value)}
-                  placeholder="Search components..."
+                  placeholder="Search batteries, LEDs, ICs..."
                   className="w-full rounded-xl bg-[#0d1017] border border-[#262c3a] px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
                 />
-                <div className="grid grid-cols-2 gap-2">
+
+                {/* Category Filter Tabs */}
+                <div className="flex flex-wrap gap-1 text-[10px] font-medium">
+                  {(["All", "Power", "Passives", "ICs", "Sensors", "Outputs"] as PaletteCategory[]).map(
+                    (cat) => (
+                      <button
+                        key={cat}
+                        onClick={() => setPaletteCat(cat)}
+                        className={`px-2 py-1 rounded-lg transition cursor-pointer ${
+                          paletteCat === cat
+                            ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-semibold"
+                            : "bg-[#0d1017] text-slate-400 border border-[#232938] hover:text-slate-200"
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    )
+                  )}
+                </div>
+
+                {/* Scrollable Component Grid */}
+                <div className="grid grid-cols-2 gap-1.5 max-h-[280px] overflow-y-auto pr-1">
                   {filteredPalette.map((item) => (
                     <button
-                      key={item.label}
+                      key={`${item.kind}-${item.label}`}
                       onClick={() => handleAddComponent(item)}
-                      className="rounded-xl bg-[#0e121a] hover:bg-[#192030] border border-[#232938] hover:border-cyan-500/40 p-2.5 text-left transition flex flex-col justify-between gap-1.5 cursor-pointer"
+                      className="rounded-xl bg-[#0e121a] hover:bg-[#192030] border border-[#232938] hover:border-cyan-500/40 p-2 text-left transition flex flex-col justify-between gap-1 cursor-pointer"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-200">{item.label}</span>
-                        <Plus className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-semibold text-slate-200 truncate">
+                          {item.label}
+                        </span>
+                        <Plus className="w-3 h-3 text-cyan-400 shrink-0" />
                       </div>
-                      <span className="inline-block w-fit text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
+                      <span
+                        className={`inline-block w-fit text-[9px] font-mono px-1.5 py-0.2 rounded border ${
+                          item.category === "Power"
+                            ? "bg-amber-500/10 text-amber-300 border-amber-500/25"
+                            : item.category === "Outputs"
+                            ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/25"
+                            : "bg-cyan-500/10 text-cyan-300 border-cyan-500/20"
+                        }`}
+                      >
                         {item.badge}
                       </span>
                     </button>
                   ))}
                 </div>
 
-                {/* Live Inspector for Selected Component OR Selected Wire */}
+                {/* Live Inspector */}
                 {selectedComp ? (
                   <div className="rounded-xl bg-[#0d1017] border border-cyan-500/40 p-3 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-cyan-300">{selectedComp.label}</span>
+                      <span className="font-semibold text-cyan-300 truncate">{selectedComp.label}</span>
                       <button
                         onClick={handleDeleteSelected}
                         className="text-rose-400 hover:text-rose-300 p-1 cursor-pointer"
@@ -797,6 +918,58 @@ export function FluxBenchApp() {
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
+
+                    {selectedComp.kind === "switch" && (
+                      <button
+                        onClick={() => handleToggleInteractive(selectedComp.id)}
+                        className={`w-full py-1.5 rounded-lg font-semibold cursor-pointer ${
+                          selectedComp.params?.closed !== false
+                            ? "bg-emerald-500 text-slate-950"
+                            : "bg-slate-700 text-slate-200"
+                        }`}
+                      >
+                        Switch: {selectedComp.params?.closed !== false ? "ON (Closed) — Click to Open" : "OFF (Open) — Click to Close"}
+                      </button>
+                    )}
+
+                    {selectedComp.kind === "button" && (
+                      <button
+                        onClick={() => handleToggleInteractive(selectedComp.id)}
+                        className={`w-full py-1.5 rounded-lg font-semibold cursor-pointer ${
+                          selectedComp.params?.pressed
+                            ? "bg-cyan-400 text-slate-950"
+                            : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                        }`}
+                      >
+                        {selectedComp.params?.pressed ? "● Button PRESSED" : "○ Press Button"}
+                      </button>
+                    )}
+
+                    {selectedComp.kind === "led" && (
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-slate-400 font-mono">LED Color:</span>
+                        <div className="flex gap-1.5">
+                          {(
+                            [
+                              ["emerald", "#10b981"],
+                              ["amber", "#f59e0b"],
+                              ["rose", "#f43f5e"],
+                              ["cyan", "#22d3ee"],
+                              ["violet", "#a855f7"],
+                            ] as const
+                          ).map(([name, hex]) => (
+                            <button
+                              key={name}
+                              onClick={() => handleUpdateCompParam(selectedComp.id, { ledColor: name })}
+                              className={`w-4 h-4 rounded-full cursor-pointer ${
+                                selectedComp.params?.ledColor === name ? "ring-2 ring-white" : "opacity-75"
+                              }`}
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {selectedComp.kind === "resistor" && (
                       <label className="block space-y-1 font-mono">
@@ -810,8 +983,43 @@ export function FluxBenchApp() {
                           max="10000"
                           step="10"
                           value={selectedComp.value}
+                          onChange={(e) => handleUpdateCompValue(selectedComp.id, Number(e.target.value))}
+                          className="w-full accent-cyan-400 cursor-pointer"
+                        />
+                      </label>
+                    )}
+
+                    {selectedComp.kind === "capacitor" && (
+                      <label className="block space-y-1 font-mono">
+                        <div className="flex justify-between text-slate-400">
+                          <span>Capacitance</span>
+                          <span className="text-slate-100">{selectedComp.value} µF</span>
+                        </div>
+                        <input
+                          type="range"
+                          min="1"
+                          max="470"
+                          step="1"
+                          value={selectedComp.value}
+                          onChange={(e) => handleUpdateCompValue(selectedComp.id, Number(e.target.value))}
+                          className="w-full accent-cyan-400 cursor-pointer"
+                        />
+                      </label>
+                    )}
+
+                    {selectedComp.kind === "ultrasonic" && (
+                      <label className="block space-y-1 font-mono">
+                        <div className="flex justify-between text-slate-400">
+                          <span>Object Distance</span>
+                          <span className="text-cyan-300">{selectedComp.params?.distanceCm ?? 42} cm</span>
+                        </div>
+                        <input
+                          type="range"
+                          min="2"
+                          max="200"
+                          value={selectedComp.params?.distanceCm ?? 42}
                           onChange={(e) =>
-                            handleUpdateCompValue(selectedComp.id, Number(e.target.value))
+                            handleUpdateCompParam(selectedComp.id, { distanceCm: Number(e.target.value) })
                           }
                           className="w-full accent-cyan-400 cursor-pointer"
                         />
@@ -822,9 +1030,7 @@ export function FluxBenchApp() {
                       <label className="block space-y-1 font-mono">
                         <div className="flex justify-between text-slate-400">
                           <span>Knob Position</span>
-                          <span className="text-amber-300">
-                            {selectedComp.params?.wiperPct ?? 50}%
-                          </span>
+                          <span className="text-amber-300">{selectedComp.params?.wiperPct ?? 50}%</span>
                         </div>
                         <input
                           type="range"
@@ -845,9 +1051,7 @@ export function FluxBenchApp() {
                       <label className="block space-y-1 font-mono">
                         <div className="flex justify-between text-slate-400">
                           <span>PWM Duty Cycle</span>
-                          <span className="text-cyan-300">
-                            {selectedComp.params?.pwmDuty ?? 62}%
-                          </span>
+                          <span className="text-cyan-300">{selectedComp.params?.pwmDuty ?? 62}%</span>
                         </div>
                         <input
                           type="range"
@@ -855,30 +1059,26 @@ export function FluxBenchApp() {
                           max="95"
                           value={selectedComp.params?.pwmDuty ?? 62}
                           onChange={(e) =>
-                            handleUpdateCompParam(selectedComp.id, {
-                              pwmDuty: Number(e.target.value),
-                            })
+                            handleUpdateCompParam(selectedComp.id, { pwmDuty: Number(e.target.value) })
                           }
                           className="w-full accent-cyan-400 cursor-pointer"
                         />
                       </label>
                     )}
 
-                    {selectedComp.kind === "vsource" && (
+                    {isBatteryOrSource(selectedComp.kind) && (
                       <label className="block space-y-1 font-mono">
                         <div className="flex justify-between text-slate-400">
-                          <span>Supply Voltage</span>
+                          <span>Voltage</span>
                           <span className="text-cyan-300">{selectedComp.value.toFixed(1)} V</span>
                         </div>
                         <input
                           type="range"
-                          min="3"
-                          max="20"
+                          min="1.0"
+                          max="24.0"
                           step="0.5"
                           value={selectedComp.value}
-                          onChange={(e) =>
-                            handleUpdateCompValue(selectedComp.id, Number(e.target.value))
-                          }
+                          onChange={(e) => handleUpdateCompValue(selectedComp.id, Number(e.target.value))}
                           className="w-full accent-cyan-400 cursor-pointer"
                         />
                       </label>
@@ -916,22 +1116,17 @@ export function FluxBenchApp() {
                       </button>
                     </div>
                     <div className="text-slate-400">
-                      {selectedWire.fromComp}:{selectedWire.fromPin} → {selectedWire.toComp}:
-                      {selectedWire.toPin}
+                      {selectedWire.fromComp}:{selectedWire.fromPin} → {selectedWire.toComp}:{selectedWire.toPin}
                     </div>
                     <div className="text-emerald-300">
-                      Est. Current:{" "}
-                      {((telemetry.wireCurrents[selectedWire.id]?.currentA ?? 0) * 1000).toFixed(1)} mA
+                      Est. Current: {((telemetry.wireCurrents[selectedWire.id]?.currentA ?? 0) * 1000).toFixed(1)} mA
                     </div>
                   </div>
                 ) : (
-                  <div className="rounded-xl bg-[#0d1017] border border-[#232938] p-3 text-xs text-slate-400 space-y-1">
-                    <div>
-                      <strong className="text-slate-200">Pro Tips:</strong> Drag any part smoothly
-                      with grid snap, click pin dots to draw wires, or press{" "}
-                      <kbd className="px-1 py-0.5 rounded bg-slate-800 text-cyan-300">Space</kbd> to
-                      play/pause.
-                    </div>
+                  <div className="rounded-xl bg-[#0d1017] border border-[#232938] p-2.5 text-[11px] text-slate-400">
+                    Hit <strong className="text-rose-300">Clear Board</strong> to start blank, pick a{" "}
+                    <strong className="text-amber-300">Battery</strong> + parts from Power/Outputs, and
+                    click pin dots to wire!
                   </div>
                 )}
               </aside>
@@ -950,6 +1145,7 @@ export function FluxBenchApp() {
                   onMoveComponent={handleMoveComponent}
                   onPlaceDropZone={handlePlaceDropZone}
                   onConnectPins={handleConnectPins}
+                  onToggleInteractive={handleToggleInteractive}
                   isSimulating={isSimulating}
                   showCurrentFlow={showCurrentFlow}
                   showThermal={showThermal}

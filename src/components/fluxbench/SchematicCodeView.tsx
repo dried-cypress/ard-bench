@@ -224,11 +224,50 @@ export function SchematicCodeView({
                     </g>
                   )}
 
-                  {c.kind === "vsource" && (
+                  {(c.kind === "vsource" ||
+                    c.kind === "battery_aa" ||
+                    c.kind === "battery_coin" ||
+                    c.kind === "battery_lipo" ||
+                    c.kind === "battery_9v") && (
                     <g>
-                      <circle r="19" fill="#111827" stroke="#22d3ee" strokeWidth="2" />
-                      <text x="0" y="-3" textAnchor="middle" fill="#22d3ee" fontSize="12" fontWeight="700">+</text>
-                      <text x="0" y="12" textAnchor="middle" fill="#94a3b8" fontSize="12" fontWeight="700">−</text>
+                      <rect x="-18" y="-16" width="36" height="32" fill="#0b0e14" />
+                      <line x1="-22" y1="0" x2="-6" y2="0" stroke="#38bdf8" strokeWidth="1.8" />
+                      <line x1="-6" y1="-14" x2="-6" y2="14" stroke="#22d3ee" strokeWidth="2.4" />
+                      <line x1="4" y1="-8" x2="4" y2="8" stroke="#f59e0b" strokeWidth="3.2" />
+                      <line x1="4" y1="0" x2="22" y2="0" stroke="#38bdf8" strokeWidth="1.8" />
+                      <text x="-11" y="-14" fill="#22d3ee" fontSize="9" fontWeight="700">+</text>
+                    </g>
+                  )}
+
+                  {c.kind === "diode" && (
+                    <g>
+                      <rect x="-18" y="-12" width="36" height="24" fill="#0b0e14" />
+                      <polygon points="-10,-9 -10,9 10,0" fill="none" stroke="#38bdf8" strokeWidth="1.8" />
+                      <line x1="10" y1="-9" x2="10" y2="9" stroke="#e2e8f0" strokeWidth="2.2" />
+                    </g>
+                  )}
+
+                  {c.kind === "switch" && (
+                    <g>
+                      <rect x="-20" y="-12" width="40" height="24" fill="#0b0e14" />
+                      <circle cx="-12" cy="0" r="3" fill="#22d3ee" />
+                      <circle cx="12" cy="0" r="3" fill="#22d3ee" />
+                      <line
+                        x1="-10"
+                        y1="0"
+                        x2="12"
+                        y2={c.params?.closed !== false ? "0" : "-11"}
+                        stroke="#10b981"
+                        strokeWidth="2.2"
+                      />
+                    </g>
+                  )}
+
+                  {c.kind === "opamp" && (
+                    <g>
+                      <polygon points="-18,-18 -18,18 20,0" fill="#111827" stroke="#22d3ee" strokeWidth="1.8" />
+                      <text x="-11" y="-4" fill="#cbd5e1" fontSize="9" fontWeight="700">+</text>
+                      <text x="-11" y="10" fill="#cbd5e1" fontSize="9" fontWeight="700">−</text>
                     </g>
                   )}
 
@@ -241,9 +280,23 @@ export function SchematicCodeView({
                     </g>
                   )}
 
-                  {!["mcu", "resistor", "capacitor", "inductor", "led", "mosfet", "vsource", "ground"].includes(
-                    c.kind
-                  ) && (
+                  {![
+                    "mcu",
+                    "resistor",
+                    "capacitor",
+                    "inductor",
+                    "led",
+                    "mosfet",
+                    "vsource",
+                    "battery_aa",
+                    "battery_coin",
+                    "battery_lipo",
+                    "battery_9v",
+                    "diode",
+                    "switch",
+                    "opamp",
+                    "ground",
+                  ].includes(c.kind) && (
                     <g>
                       <rect x="-24" y="-14" width="48" height="28" rx="6" fill="#111827" stroke="#64748b" strokeWidth="1.6" />
                       <text x="0" y="4" textAnchor="middle" fill="#e2e8f0" fontSize="8.5" fontFamily="monospace" fontWeight="700">

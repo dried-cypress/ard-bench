@@ -83,6 +83,16 @@ function pinKey(compId: string, pin: string): string {
   return `${compId}:${pin}`;
 }
 
+export function isBatteryOrSource(kind: CircuitComponent["kind"]): boolean {
+  return (
+    kind === "vsource" ||
+    kind === "battery_aa" ||
+    kind === "battery_coin" ||
+    kind === "battery_lipo" ||
+    kind === "battery_9v"
+  );
+}
+
 export function runCircuitSimulation(
   components: CircuitComponent[],
   wires: CircuitWire[],
@@ -105,7 +115,7 @@ export function runCircuitSimulation(
     }
   }
 
-  // Ground net resolution
+  // Ground net resolution (explicit ground, MCU GND, or any battery negative terminal)
   let gndRoot: string | null = null;
   for (const c of activeComponents) {
     if (c.kind === "ground") {
@@ -116,7 +126,7 @@ export function runCircuitSimulation(
       const r = ds.find(pinKey(c.id, "GND"));
       if (!gndRoot) gndRoot = r;
       else ds.union(gndRoot, r);
-    } else if (c.kind === "vsource" && c.pins.includes("-")) {
+    } else if (isBatteryOrSource(c.kind) && c.pins.includes("-")) {
       const r = ds.find(pinKey(c.id, "-"));
       if (!gndRoot) gndRoot = r;
       else ds.union(gndRoot, r);
@@ -144,12 +154,13 @@ export function runCircuitSimulation(
     posNet: string;
     negNet: string;
     voltage: number;
-    currentLimitA: number;
+    esr: number;
   };
   const vBranches: VBranch[] = [];
 
-  const batteryFactor = 0.82 + (env.batteryPct / 100) * 0.22;
-  let primarySupplyV = 5.0;
+  const batteryFactor = 0.85 + (env.batteryPct / 100) * 0.18;
+  let primarySupplyV = 0;
+  let totalCapacityMah = 2000;
   let primaryPwmDuty = 62;
   let primaryPwmFreqHz = 1000;
 
@@ -160,23 +171,45 @@ export function runCircuitSimulation(
   const hasPianoKey = env.activePianoKey !== null;
 
   for (const c of activeComponents) {
-    if (c.kind === "vsource") {
+    if (isBatteryOrSource(c.kind)) {
       const posNet = ds.find(pinKey(c.id, c.pins[0] ?? "+"));
       const negNet = ds.find(pinKey(c.id, c.pins[1] ?? "-"));
-      const v = c.value * batteryFactor;
-      primarySupplyV = v;
+      const isRegulated = c.kind === "vsource";
+      const v = isRegulated ? c.value : c.value * batteryFactor;
+      const defaultEsr =
+        c.kind === "battery_coin"
+          ? 15.0
+          : c.kind === "battery_9v"
+          ? 1.5
+          : c.kind === "battery_aa"
+          ? 0.25
+          : c.kind === "battery_lipo"
+          ? 0.09
+          : 0.08;
+      primarySupplyV = Math.max(primarySupplyV, v);
+      if (c.params?.capacityMah) totalCapacityMah = c.params.capacityMah;
       vBranches.push({
         compId: c.id,
         posNet,
         negNet,
         voltage: v,
-        currentLimitA: c.params?.currentLimitA ?? 3.0,
+        esr: c.params?.internalEsr ?? defaultEsr,
+      });
+    } else if (c.kind === "temp_sensor" && c.pins.includes("OUT") && c.pins.includes("GND")) {
+      // TMP36 outputs 0.5V + 10mV/°C
+      const vOut = Math.max(0.1, Math.min(2.0, 0.5 + env.ambientTempC * 0.01));
+      vBranches.push({
+        compId: `${c.id}_out`,
+        posNet: ds.find(pinKey(c.id, "OUT")),
+        negNet: ds.find(pinKey(c.id, "GND")),
+        voltage: vOut,
+        esr: 50,
       });
     } else if (c.kind === "mcu") {
       const vccPin = c.pins.includes("3V3") ? "3V3" : c.pins.includes("5V") ? "5V" : null;
       const gndPin = c.pins.includes("GND") ? "GND" : c.pins[c.pins.length - 1];
       const railV = (c.value || 3.3) * Math.min(1.02, batteryFactor);
-      primarySupplyV = railV;
+      primarySupplyV = Math.max(primarySupplyV, railV);
       primaryPwmDuty = c.params?.pwmDuty ?? 62;
       primaryPwmFreqHz = c.params?.pwmFreqHz ?? 1000;
 
@@ -186,17 +219,16 @@ export function runCircuitSimulation(
           posNet: ds.find(pinKey(c.id, vccPin)),
           negNet: ds.find(pinKey(c.id, gndPin)),
           voltage: railV,
-          currentLimitA: 0.6,
+          esr: 0.12,
         });
       }
       if (c.pins.includes("PWM")) {
-        const effectiveV = railV * (primaryPwmDuty / 100);
         vBranches.push({
           compId: `${c.id}_pwm`,
           posNet: ds.find(pinKey(c.id, "PWM")),
           negNet: ds.find(pinKey(c.id, gndPin)),
-          voltage: effectiveV,
-          currentLimitA: 0.04,
+          voltage: railV * (primaryPwmDuty / 100),
+          esr: 25,
         });
       }
       if (c.pins.includes("D8")) {
@@ -211,17 +243,16 @@ export function runCircuitSimulation(
           posNet: ds.find(pinKey(c.id, "D8")),
           negNet: ds.find(pinKey(c.id, gndPin)),
           voltage: alarmOn ? railV : 0.02,
-          currentLimitA: 0.04,
+          esr: 25,
         });
       }
-      // Traffic Light real dynamic pin switching!
       if (c.pins.includes("RED")) {
         vBranches.push({
           compId: `${c.id}_red`,
           posNet: ds.find(pinKey(c.id, "RED")),
           negNet: ds.find(pinKey(c.id, gndPin)),
           voltage: env.trafficPhase === "RED" ? railV : 0.02,
-          currentLimitA: 0.04,
+          esr: 25,
         });
       }
       if (c.pins.includes("YEL")) {
@@ -230,7 +261,7 @@ export function runCircuitSimulation(
           posNet: ds.find(pinKey(c.id, "YEL")),
           negNet: ds.find(pinKey(c.id, gndPin)),
           voltage: env.trafficPhase === "YELLOW" ? railV : 0.02,
-          currentLimitA: 0.04,
+          esr: 25,
         });
       }
       if (c.pins.includes("GRN")) {
@@ -239,7 +270,7 @@ export function runCircuitSimulation(
           posNet: ds.find(pinKey(c.id, "GRN")),
           negNet: ds.find(pinKey(c.id, gndPin)),
           voltage: env.trafficPhase === "GREEN" ? railV : 0.02,
-          currentLimitA: 0.04,
+          esr: 25,
         });
       }
     }
@@ -292,9 +323,12 @@ export function runCircuitSimulation(
         stampResistor(p0, p1, 0.35);
       } else if (c.kind === "capacitor" && p0 && p1) {
         stampResistor(p0, p1, 2_000_000);
+      } else if (c.kind === "switch" && p0 && p1) {
+        const closed = c.params?.closed !== false;
+        stampResistor(p0, p1, closed ? 0.15 : 10_000_000);
       } else if (c.kind === "button" && p0 && p1) {
-        const closed = c.params?.pressed || hasPianoKey || env.reactionGo;
-        stampResistor(p0, p1, closed ? 0.5 : 5_000_000);
+        const closed = Boolean(c.params?.pressed || hasPianoKey || env.reactionGo);
+        stampResistor(p0, p1, closed ? 0.35 : 10_000_000);
       } else if (c.kind === "potentiometer" && p0 && p1) {
         const wiper = Math.max(0.02, Math.min(0.98, (c.params?.wiperPct ?? 50) / 100));
         const totalR = Math.max(100, c.value || 10000);
@@ -311,15 +345,27 @@ export function runCircuitSimulation(
       } else if (c.kind === "moisture" && p0 && p1) {
         const ohms = 45_000 - (env.soilMoisturePct / 100) * 43_000;
         stampResistor(p0, p1, Math.max(1000, ohms));
-      } else if (c.kind === "led" && p0 && p1) {
-        const vf = c.params?.forwardV ?? 2.0;
+      } else if ((c.kind === "led" || c.kind === "diode") && p0 && p1) {
+        const vf = c.kind === "diode" ? 0.7 : c.params?.forwardV ?? 2.0;
         const vd = getNetV(p0) - getNetV(p1);
         if (iter === 0 || vd >= vf * 0.72) {
-          const rOn = 18;
+          const rOn = c.kind === "diode" ? 6 : 18;
           stampResistor(p0, p1, rOn);
           stampCurrentSource(p1, p0, vf / rOn);
         } else {
           stampResistor(p0, p1, 5_000_000);
+        }
+      } else if (c.kind === "rgb_led" && p0 && p1 && p2) {
+        const gndPin = c.pins[3] ? ds.find(pinKey(c.id, c.pins[3])) : p2;
+        for (const chNet of [p0, p1, p2]) {
+          if (chNet === gndPin) continue;
+          const vd = getNetV(chNet) - getNetV(gndPin);
+          if (iter === 0 || vd >= 1.6) {
+            stampResistor(chNet, gndPin, 22);
+            stampCurrentSource(gndPin, chNet, 2.0 / 22);
+          } else {
+            stampResistor(chNet, gndPin, 5_000_000);
+          }
         }
       } else if (c.kind === "mosfet" && p0 && p1 && p2) {
         const vgs = getNetV(p0) - getNetV(p2);
@@ -333,14 +379,34 @@ export function runCircuitSimulation(
         } else {
           stampResistor(p1, p2, 5_000_000);
         }
+      } else if (c.kind === "bjt" && p0 && p1 && p2) {
+        // NPN BJT: B (p0), C (p1), E (p2)
+        const vbe = getNetV(p0) - getNetV(p2);
+        stampResistor(p0, p2, vbe > 0.6 ? 1200 : 1_000_000);
+        if (iter === 0 || vbe > 0.62) {
+          stampResistor(p1, p2, 4.5);
+        } else {
+          stampResistor(p1, p2, 5_000_000);
+        }
+      } else if (c.kind === "opamp" && p0 && p1 && p2) {
+        // LM358 simplified comparator/follower behavior on IN+ (p0), IN- (p1), OUT (p2)
+        stampResistor(p0, p1, 2_000_000);
+        const vDiff = getNetV(p0) - getNetV(p1);
+        const targetV = Math.max(0, Math.min(primarySupplyV || 5, 2.5 + vDiff * 12));
+        stampResistor(p2, gndRoot ?? p1, 80);
+        if (gndRoot) stampCurrentSource(gndRoot, p2, targetV / 80);
       } else if (c.kind === "motor" && p0 && p1) {
-        const coilR = c.params?.coilOhms ?? 11.5;
-        stampResistor(p0, p1, coilR);
+        stampResistor(p0, p1, c.params?.coilOhms ?? 11.5);
+      } else if (c.kind === "servo" && p0 && p1) {
+        stampResistor(p0, p1, 45);
       } else if (c.kind === "buzzer" && p0 && p1) {
-        const coilR = c.params?.coilOhms ?? 180;
-        stampResistor(p0, p1, coilR);
+        stampResistor(p0, p1, c.params?.coilOhms ?? 180);
       } else if (c.kind === "oled" && p0 && p1) {
         stampResistor(p0, p1, 185);
+      } else if (c.kind === "seven_seg" && p0 && p1) {
+        stampResistor(p0, p1, 160);
+      } else if ((c.kind === "ultrasonic" || c.kind === "temp_sensor") && p0 && p1) {
+        stampResistor(p0, p1, 350);
       }
     }
 
@@ -356,7 +422,7 @@ export function runCircuitSimulation(
         A[ineg][row] -= 1;
         A[row][ineg] -= 1;
       }
-      A[row][row] -= 0.08;
+      A[row][row] -= vb.esr;
       b[row] = vb.voltage;
     });
 
@@ -395,6 +461,7 @@ export function runCircuitSimulation(
     let powerW = 0;
     let litIntensity = 0;
     let stateLabel = "OK";
+    let servoAngleDeg: number | undefined;
 
     if (c.kind === "resistor") {
       sampleR = Math.max(10, c.value);
@@ -404,15 +471,19 @@ export function runCircuitSimulation(
     } else if (c.kind === "capacitor") {
       sampleC = Math.max(1e-9, (c.value || 10) * 1e-6);
       currentA = vDrop / 2_000_000;
-      powerW = 0;
       stateLabel = `${vDrop.toFixed(2)} V`;
     } else if (c.kind === "inductor") {
       currentA = vDrop / 0.35;
       powerW = vDrop * currentA;
       stateLabel = `${(currentA * 1000).toFixed(0)} mA`;
+    } else if (c.kind === "switch") {
+      const closed = c.params?.closed !== false;
+      currentA = closed ? vDrop / 0.15 : 0;
+      litIntensity = closed ? 1 : 0;
+      stateLabel = closed ? "CLOSED (ON)" : "OPEN (OFF)";
     } else if (c.kind === "button") {
-      const closed = c.params?.pressed || hasPianoKey || env.reactionGo;
-      currentA = closed ? vDrop / 0.5 : 0;
+      const closed = Boolean(c.params?.pressed || hasPianoKey || env.reactionGo);
+      currentA = closed ? vDrop / 0.35 : 0;
       litIntensity = closed ? 1 : 0;
       stateLabel = closed ? "PRESSED" : "OPEN";
     } else if (c.kind === "potentiometer") {
@@ -427,30 +498,44 @@ export function runCircuitSimulation(
       currentA = vDrop / ldrOhms;
       powerW = vDrop * currentA;
       stateLabel = isBeamBroken ? "BLOCKED!" : `${Math.round(effLux)} lx`;
+    } else if (c.kind === "temp_sensor") {
+      const vOut = 0.5 + env.ambientTempC * 0.01;
+      currentA = 0.0005;
+      stateLabel = `${env.ambientTempC.toFixed(1)}°C (${vOut.toFixed(2)}V)`;
+    } else if (c.kind === "ultrasonic") {
+      const dist = c.params?.distanceCm ?? 42;
+      currentA = vDrop > 2.5 ? 0.015 : 0;
+      litIntensity = vDrop > 2.5 ? 1 : 0;
+      stateLabel = litIntensity > 0 ? `${dist} cm` : "NO PWR";
     } else if (c.kind === "moisture") {
       const ohms = Math.max(1000, 45_000 - (env.soilMoisturePct / 100) * 43_000);
       currentA = vDrop / ohms;
       powerW = vDrop * currentA;
       stateLabel = `${Math.round(env.soilMoisturePct)}% Wet`;
-    } else if (c.kind === "led") {
-      const vf = c.params?.forwardV ?? 2.0;
+    } else if (c.kind === "led" || c.kind === "diode") {
+      const vf = c.kind === "diode" ? 0.7 : c.params?.forwardV ?? 2.0;
       const forward = v0 - v1;
       if (forward > vf * 0.72) {
-        currentA = Math.max(0, (forward - vf) / 18);
+        currentA = Math.max(0, (forward - vf) / (c.kind === "diode" ? 6 : 18));
         powerW = forward * currentA;
         litIntensity = Math.min(1, currentA / 0.015);
-        stateLabel = `${(currentA * 1000).toFixed(1)} mA ON`;
-        if (currentA > 0.032) {
+        stateLabel = c.kind === "diode" ? `FWD ${(currentA * 1000).toFixed(0)}mA` : `${(currentA * 1000).toFixed(1)} mA ON`;
+        if (c.kind === "led" && currentA > 0.035) {
           drcIssues.push({
             id: `overcurrent-${c.id}`,
             severity: "warning",
-            message: `${c.label} drawing ${(currentA * 1000).toFixed(0)} mA (>30 mA rated) — increase series resistor.`,
+            message: `${c.label} drawing ${(currentA * 1000).toFixed(0)} mA (>30 mA rated) — add or increase series resistor.`,
             componentId: c.id,
           });
         }
       } else {
-        stateLabel = "OFF";
+        stateLabel = c.kind === "diode" ? "BLOCKED" : "OFF";
       }
+    } else if (c.kind === "rgb_led") {
+      const activeV = Math.max(v0, v1, v2);
+      currentA = activeV > 1.8 ? (activeV - 1.8) / 30 : 0;
+      litIntensity = Math.min(1, currentA / 0.02);
+      stateLabel = litIntensity > 0.1 ? `RGB ${(currentA * 1000).toFixed(0)}mA` : "OFF";
     } else if (c.kind === "mosfet") {
       const vgs = v0 - v2;
       const vds = Math.abs(v1 - v2);
@@ -466,12 +551,32 @@ export function runCircuitSimulation(
       } else {
         stateLabel = `CUTOFF • Vgs ${vgs.toFixed(1)}V`;
       }
+    } else if (c.kind === "bjt") {
+      const vbe = v0 - v2;
+      const vce = Math.abs(v1 - v2);
+      vDrop = vce;
+      if (vbe > 0.62) {
+        currentA = vce / 4.5;
+        powerW = vce * currentA;
+        litIntensity = Math.min(1, currentA / 0.2);
+        stateLabel = `ACTIVE • ${(currentA * 1000).toFixed(0)}mA`;
+      } else {
+        stateLabel = "CUTOFF";
+      }
+    } else if (c.kind === "opamp") {
+      currentA = 0.002;
+      stateLabel = `OUT ${v2.toFixed(2)}V`;
     } else if (c.kind === "motor") {
       const coilR = c.params?.coilOhms ?? 11.5;
       currentA = vDrop / coilR;
       powerW = vDrop * currentA;
       litIntensity = Math.min(1, currentA / 0.9);
       stateLabel = `${Math.round(litIntensity * 2400)} RPM`;
+    } else if (c.kind === "servo") {
+      currentA = vDrop > 2.5 ? 0.08 : 0;
+      litIntensity = vDrop > 2.5 ? 1 : 0;
+      servoAngleDeg = Math.round(((primaryPwmDuty || 50) / 100) * 180);
+      stateLabel = litIntensity > 0 ? `${servoAngleDeg}°` : "NO PWR";
     } else if (c.kind === "buzzer") {
       const coilR = c.params?.coilOhms ?? 180;
       currentA = vDrop / coilR;
@@ -482,19 +587,29 @@ export function runCircuitSimulation(
         buzzerActiveHz =
           env.activePianoKey !== null ? pianoNotes[env.activePianoKey] ?? 440 : 880;
       }
-      stateLabel = litIntensity > 0.5 ? (env.activePianoKey !== null ? `NOTE ${Math.round(buzzerActiveHz)}Hz` : "SIREN ON") : "SILENT";
+      stateLabel =
+        litIntensity > 0.5
+          ? env.activePianoKey !== null
+            ? `NOTE ${Math.round(buzzerActiveHz)}Hz`
+            : "SIREN ON"
+          : "SILENT";
     } else if (c.kind === "oled") {
       currentA = vDrop / 185;
       powerW = vDrop * currentA;
       litIntensity = vDrop > 2.2 ? 1 : 0;
       stateLabel = litIntensity > 0.5 ? "I2C 0x3C OK" : "NO PWR";
-    } else if (c.kind === "vsource") {
+    } else if (c.kind === "seven_seg") {
+      currentA = vDrop > 1.8 ? vDrop / 160 : 0;
+      powerW = vDrop * currentA;
+      litIntensity = vDrop > 1.8 ? 1 : 0;
+      stateLabel = litIntensity > 0 ? `${vDrop.toFixed(1)}V` : "OFF";
+    } else if (isBatteryOrSource(c.kind)) {
       const idx = vBranches.findIndex((vb) => vb.compId === c.id);
       currentA = idx >= 0 ? Math.abs(branchI[idx]) : 0;
       powerW = vDrop * currentA;
       totalCurrentA += currentA;
       totalPowerW += powerW;
-      stateLabel = `${vDrop.toFixed(2)} V / ${currentA.toFixed(2)} A`;
+      stateLabel = `${vDrop.toFixed(2)} V / ${(currentA * 1000).toFixed(0)} mA`;
     } else if (c.kind === "mcu") {
       const idx = vBranches.findIndex((vb) => vb.compId === `${c.id}_rail`);
       const railI = idx >= 0 ? Math.abs(branchI[idx]) : 0.045;
@@ -503,9 +618,7 @@ export function runCircuitSimulation(
       totalCurrentA += currentA;
       totalPowerW += powerW;
       litIntensity = 1;
-      stateLabel = hasTrafficPins
-        ? `SIGNAL: ${env.trafficPhase}`
-        : `PWM ${c.params?.pwmDuty ?? 62}%`;
+      stateLabel = hasTrafficPins ? `SIGNAL: ${env.trafficPhase}` : `PWM ${c.params?.pwmDuty ?? 62}%`;
     } else if (c.kind === "ground") {
       stateLabel = "0.00 V REF";
     }
@@ -517,7 +630,8 @@ export function runCircuitSimulation(
     const tempC = env.ambientTempC + powerW * rThetaJa;
     const thermalRatio = Math.min(1.5, Math.max(0, (tempC - env.ambientTempC) / 68));
     const soaWarning =
-      tempC >= 75 || (c.kind !== "vsource" && c.kind !== "motor" && powerW > maxPowerW);
+      tempC >= 75 ||
+      (!isBatteryOrSource(c.kind) && c.kind !== "motor" && powerW > maxPowerW);
 
     if (soaWarning) {
       drcIssues.push({
@@ -539,6 +653,7 @@ export function runCircuitSimulation(
       soaWarning,
       litIntensity,
       stateLabel,
+      servoAngleDeg,
     };
   }
 
@@ -623,7 +738,7 @@ export function runCircuitSimulation(
     ch4Logic.push(bit);
   }
 
-  const usableMah = 2000 * (env.batteryPct / 100);
+  const usableMah = totalCapacityMah * (env.batteryPct / 100);
   const estBatteryHours = totalCurrentA > 0.002 ? usableMah / (totalCurrentA * 1000) : 99.9;
 
   return {
