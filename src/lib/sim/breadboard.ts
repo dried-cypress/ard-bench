@@ -74,9 +74,12 @@ function getBasePinOffset(comp: CircuitComponent, pin: string): { dx: number; dy
       return { dx: idx === 0 ? -18 : 18, dy: -38 };
     case "battery_9v":
       return { dx: idx === 0 ? -18 : 18, dy: -42 };
+    case "battery_car":
+      return { dx: idx === 0 ? -24 : 24, dy: -38 };
     case "mosfet":
     case "bjt":
     case "reg_7805":
+    case "buck_converter":
     case "temp_sensor":
     case "potentiometer":
     case "oled":
@@ -104,14 +107,19 @@ function getBasePinOffset(comp: CircuitComponent, pin: string): { dx: number; dy
       return { dx: idx === 0 ? -20 : 20, dy: 24 };
     case "ic_l293d":
     case "relay":
+    case "delay_timer":
+    case "dip_switch":
       return { dx: -30 + idx * 20, dy: 24 };
     case "motor":
     case "switch":
     case "button":
     case "seven_seg":
     case "buzzer":
+    case "car_horn":
+    case "incandescent_lamp":
     case "resistor":
     case "capacitor":
+    case "supercapacitor":
     case "inductor":
     case "led":
     case "diode":
@@ -207,7 +215,9 @@ export function canAutoPlugIntoBreadboard(kind: CircuitComponent["kind"]): boole
     "battery_4aa",
     "battery_lipo",
     "battery_9v",
+    "battery_car",
     "solar_panel",
+    "car_horn",
     "mcu",
     "rpi_pico",
     "arduino_uno",

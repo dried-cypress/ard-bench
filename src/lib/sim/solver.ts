@@ -102,6 +102,7 @@ export function isBatteryOrSource(kind: CircuitComponent["kind"]): boolean {
     kind === "battery_coin" ||
     kind === "battery_lipo" ||
     kind === "battery_9v" ||
+    kind === "battery_car" ||
     kind === "solar_panel"
   );
 }
@@ -237,6 +238,8 @@ export function runCircuitSimulation(
           ? 0.25
           : c.kind === "battery_lipo"
           ? 0.09
+          : c.kind === "battery_car"
+          ? 0.015
           : 0.08;
       primarySupplyV = Math.max(primarySupplyV, v);
       if (c.params?.capacityMah) totalCapacityMah = c.params.capacityMah;
@@ -435,6 +438,16 @@ export function runCircuitSimulation(
         stampResistor(p0, p1, 0.35);
       } else if (c.kind === "capacitor" && p0 && p1) {
         stampResistor(p0, p1, 2_000_000);
+      } else if (c.kind === "supercapacitor" && p0 && p1) {
+        const storedV = ((c.params?.chargePct ?? 0) / 100) * Math.min(5.5, c.value || 5.0);
+        const extV = getNetV(p0) - getNetV(p1);
+        if (storedV > 0.3 && extV < storedV - 0.15) {
+          // Discharging stored energy back into connected load!
+          stampThevenin(p0, p1, storedV, 12);
+        } else {
+          // Charging through low ESR
+          stampResistor(p0, p1, 180);
+        }
       } else if (c.kind === "fuse" && p0 && p1) {
         const vDiff = Math.abs(getNetV(p0) - getNetV(p1));
         const tripped = Boolean(c.params?.fuseBlown) || (iter > 0 && vDiff / 0.1 > (c.value || 1.0));
@@ -450,6 +463,45 @@ export function runCircuitSimulation(
         stampResistor(p0, p1, 140);
         const coilV = getNetV(p0) - getNetV(p1);
         stampResistor(p2, p3, coilV >= 2.6 ? 0.2 : 10_000_000);
+      } else if (c.kind === "delay_timer" && p0 && p1 && p2 && p3) {
+        // IN+ (p0), GND (p1), COM (p2), NO (p3)
+        stampResistor(p0, p1, 220);
+        const inV = getNetV(p0) - getNetV(p1);
+        const triggered = inV >= 2.4 || Boolean(c.params?.manualTrigger);
+        const delaySec = Math.max(0.5, c.params?.delaySec ?? 3.0);
+        const mode = c.params?.delayMode ?? "on_delay";
+        let contactClosed = false;
+        if (triggered) {
+          if (mode === "cycle") {
+            contactClosed = Math.floor(simTimeSec / delaySec) % 2 === 0;
+          } else {
+            const start = c.params?.triggerStartSec;
+            const elapsed = start !== null && start !== undefined ? Math.max(0, simTimeSec - start) : 0;
+            contactClosed = mode === "on_delay" ? elapsed >= delaySec : elapsed < delaySec;
+          }
+        }
+        stampResistor(p2, p3, contactClosed ? 0.2 : 10_000_000);
+      } else if (c.kind === "dip_switch" && gndRoot) {
+        const bits = c.params?.dipBits ?? [true, false, true, false];
+        [p0, p1, p2, p3].forEach((pNet, idx) => {
+          if (pNet) {
+            stampThevenin(pNet, gndRoot, bits[idx] ? (primarySupplyV > 0 ? Math.min(5, primarySupplyV) : 5.0) : 0.02, 50);
+          }
+        });
+      } else if (c.kind === "buck_converter" && p0 && p1 && p2) {
+        // IN+ (p0), GND (p1), OUT+ (p2)
+        const vIn = getNetV(p0) - getNetV(p1);
+        const targetOut = Math.max(1.2, Math.min(12, c.value || 5.0));
+        stampResistor(p0, p1, 600);
+        if (vIn >= targetOut + 0.6) {
+          stampThevenin(p2, p1, targetOut, 0.35);
+        } else if (vIn > 1.2) {
+          stampThevenin(p2, p1, Math.max(0, vIn - 0.5), 1.5);
+        }
+      } else if (c.kind === "incandescent_lamp" && p0 && p1) {
+        stampResistor(p0, p1, 48);
+      } else if (c.kind === "car_horn" && p0 && p1) {
+        stampResistor(p0, p1, 16);
       } else if (c.kind === "potentiometer" && p0 && p1) {
         const wiper = Math.max(0.02, Math.min(0.98, (c.params?.wiperPct ?? 50) / 100));
         const totalR = Math.max(100, c.value || 10000);
@@ -659,6 +711,9 @@ export function runCircuitSimulation(
     let servoAngleDeg: number | undefined;
     let fuseTripped = false;
     let relayEnergized = false;
+    let timerRemainingSec: number | undefined;
+    let timerProgress: number | undefined;
+    let hornActive = false;
     let overcurrentSmoke = false;
 
     if (c.kind === "resistor") {
@@ -670,6 +725,11 @@ export function runCircuitSimulation(
       sampleC = Math.max(1e-9, (c.value || 10) * 1e-6);
       currentA = vDrop / 2_000_000;
       stateLabel = `${vDrop.toFixed(2)} V`;
+    } else if (c.kind === "supercapacitor") {
+      const pct = Math.round(c.params?.chargePct ?? Math.min(100, (vDrop / Math.max(1, c.value || 5)) * 100));
+      currentA = vDrop / 180;
+      litIntensity = pct / 100;
+      stateLabel = `${pct}% (${vDrop.toFixed(1)}V)`;
     } else if (c.kind === "inductor") {
       currentA = vDrop / 0.35;
       powerW = vDrop * currentA;
@@ -704,6 +764,71 @@ export function runCircuitSimulation(
       currentA = Math.max(0, coilV / 140);
       litIntensity = relayEnergized ? 1 : 0;
       stateLabel = relayEnergized ? "CLICKED ON" : "IDLE (OPEN)";
+    } else if (c.kind === "delay_timer") {
+      const inV = v0 - v1;
+      const triggered = inV >= 2.4 || Boolean(c.params?.manualTrigger);
+      const delaySec = Math.max(0.5, c.params?.delaySec ?? 3.0);
+      const mode = c.params?.delayMode ?? "on_delay";
+      currentA = triggered ? Math.max(0.012, Math.abs(inV) / 220) : 0;
+      if (!triggered) {
+        relayEnergized = false;
+        timerRemainingSec = delaySec;
+        timerProgress = 0;
+        stateLabel = `READY (${delaySec.toFixed(1)}s)`;
+      } else if (mode === "cycle") {
+        const phasePos = (simTimeSec % delaySec) / delaySec;
+        relayEnergized = Math.floor(simTimeSec / delaySec) % 2 === 0;
+        timerRemainingSec = Math.max(0, delaySec - (simTimeSec % delaySec));
+        timerProgress = phasePos;
+        stateLabel = relayEnergized
+          ? `FLASH ON ${timerRemainingSec.toFixed(1)}s`
+          : `FLASH OFF ${timerRemainingSec.toFixed(1)}s`;
+      } else {
+        const start = c.params?.triggerStartSec;
+        const elapsed = start !== null && start !== undefined ? Math.max(0, simTimeSec - start) : 0;
+        timerRemainingSec = Math.max(0, delaySec - elapsed);
+        timerProgress = Math.min(1, elapsed / delaySec);
+        if (mode === "on_delay") {
+          relayEnergized = elapsed >= delaySec;
+          stateLabel = relayEnergized ? "DELAY DONE: ON" : `WAIT ${timerRemainingSec.toFixed(1)}s`;
+        } else {
+          relayEnergized = elapsed < delaySec;
+          stateLabel = relayEnergized ? `ON ${timerRemainingSec.toFixed(1)}s` : "AUTO-OFF";
+        }
+      }
+      litIntensity = relayEnergized ? 1 : triggered ? 0.35 : 0;
+    } else if (c.kind === "dip_switch") {
+      const bits = c.params?.dipBits ?? [true, false, true, false];
+      const str = bits.map((b) => (b ? "1" : "0")).join("");
+      litIntensity = bits.some(Boolean) ? 1 : 0;
+      stateLabel = `BIN ${str}`;
+    } else if (c.kind === "buck_converter") {
+      const vIn = v0 - v1;
+      const targetOut = Math.max(1.2, Math.min(12, c.value || 5.0));
+      currentA = vIn > 1.2 ? 0.025 : 0;
+      powerW = vIn > 1.2 ? Math.max(0.02, vIn * currentA * 0.08) : 0;
+      litIntensity = vIn >= targetOut + 0.6 ? 1 : 0;
+      stateLabel = vIn >= targetOut + 0.6 ? `BUCK ${targetOut.toFixed(1)}V` : `IN ${vIn.toFixed(1)}V`;
+    } else if (c.kind === "incandescent_lamp") {
+      currentA = vDrop / 48;
+      powerW = vDrop * currentA;
+      litIntensity = Math.min(1.2, Math.max(0, (vDrop - 1.5) / 10.5));
+      stateLabel = vDrop > 1.5 ? `GLOW ${(vDrop).toFixed(1)}V` : "OFF";
+      if (vDrop > 16.5) {
+        overcurrentSmoke = true;
+        drcIssues.push({
+          id: `bulb-${c.id}`,
+          severity: "warning",
+          message: `${c.label} overvolted at ${vDrop.toFixed(1)}V (>16V rated) — filament burning out!`,
+          componentId: c.id,
+        });
+      }
+    } else if (c.kind === "car_horn") {
+      currentA = vDrop / 16;
+      powerW = vDrop * currentA;
+      hornActive = vDrop >= 5.5;
+      litIntensity = hornActive ? 1 : 0;
+      stateLabel = hornActive ? "HONK! 400/500Hz" : "SILENT";
     } else if (c.kind === "potentiometer") {
       const totalR = Math.max(100, c.value || 10000);
       const wiper = Math.max(0.02, Math.min(0.98, (c.params?.wiperPct ?? 50) / 100));
@@ -925,6 +1050,9 @@ export function runCircuitSimulation(
       smoking,
       fuseTripped,
       relayEnergized,
+      timerRemainingSec,
+      timerProgress,
+      hornActive,
       litIntensity,
       stateLabel,
       servoAngleDeg,

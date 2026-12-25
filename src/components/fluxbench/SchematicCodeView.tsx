@@ -238,6 +238,7 @@ export function SchematicCodeView({
                     c.kind === "battery_coin" ||
                     c.kind === "battery_lipo" ||
                     c.kind === "battery_9v" ||
+                    c.kind === "battery_car" ||
                     c.kind === "solar_panel") && (
                     <g>
                       <rect x="-18" y="-16" width="36" height="32" fill="#0b0e14" />

@@ -84,6 +84,7 @@ function getProbeOffsetY(comp: CircuitComponent): number {
       return -78;
     case "battery_9v":
     case "battery_4aa":
+    case "battery_car":
       return -64;
     case "battery_lipo":
       return -60;
@@ -874,7 +875,9 @@ export function BreadboardCanvas({
                   c.kind === "button" ||
                   c.kind === "fuse" ||
                   c.kind === "pir_sensor" ||
-                  c.kind === "sound_sensor"
+                  c.kind === "sound_sensor" ||
+                  c.kind === "delay_timer" ||
+                  c.kind === "dip_switch"
                 ) {
                   onToggleInteractive?.(c.id);
                 }
@@ -1592,6 +1595,193 @@ export function BreadboardCanvas({
                   )}
                 </g>
               )}
+
+              {/* === AUTOMOTIVE, TIMING & POWER PACK (7 NEW PARTS) === */}
+              {c.kind === "battery_car" && (
+                <g>
+                  {/* Heavy Automotive Lead-Acid Terminal Posts & Clamps */}
+                  <line x1="-24" y1="-26" x2="-24" y2="-38" stroke="#ef4444" strokeWidth="5" strokeLinecap="round" />
+                  <line x1="24" y1="-26" x2="24" y2="-38" stroke="#3b82f6" strokeWidth="5" strokeLinecap="round" />
+                  <rect x="-36" y="-24" width="72" height="50" rx="6" fill="#18181b" stroke="#52525b" strokeWidth="2" />
+                  <rect x="-36" y="-24" width="72" height="12" rx="4" fill="#dc2626" />
+                  <rect x="-30" y="-30" width="12" height="6" rx="2" fill="#ef4444" />
+                  <rect x="18" y="-30" width="12" height="6" rx="2" fill="#3b82f6" />
+                  <text x="0" y="5" textAnchor="middle" fill="#fef08a" fontSize="11" fontWeight="900" fontFamily="monospace">
+                    {c.value.toFixed(1)}V CAR
+                  </text>
+                  <text x="0" y="18" textAnchor="middle" fill="#94a3b8" fontSize="7.5" fontFamily="monospace">
+                    60Ah LEAD-ACID
+                  </text>
+                </g>
+              )}
+
+              {c.kind === "delay_timer" &&
+                (() => {
+                  const energized = Boolean(st?.relayEnergized);
+                  const rem = st?.timerRemainingSec ?? c.params?.delaySec ?? 3.0;
+                  const prog = Math.max(0, Math.min(1, st?.timerProgress ?? 0));
+                  const modeTag =
+                    c.params?.delayMode === "off_delay"
+                      ? "OFF-DLY"
+                      : c.params?.delayMode === "cycle"
+                      ? "FLASH"
+                      : "ON-DLY";
+                  return (
+                    <g>
+                      <line x1="-30" y1="16" x2="-30" y2="24" stroke="#ef4444" strokeWidth="2.5" />
+                      <line x1="-10" y1="16" x2="-10" y2="24" stroke="#3b82f6" strokeWidth="2.5" />
+                      <line x1="10" y1="16" x2="10" y2="24" stroke="#f59e0b" strokeWidth="2.5" />
+                      <line x1="30" y1="16" x2="30" y2="24" stroke="#10b981" strokeWidth="2.5" />
+                      <rect
+                        x="-36"
+                        y="-22"
+                        width="72"
+                        height="40"
+                        rx="6"
+                        fill="#0f172a"
+                        stroke={energized ? "#4ade80" : "#f59e0b"}
+                        strokeWidth="2"
+                      />
+                      <rect x="-29" y="-16" width="58" height="17" rx="3" fill="#020617" stroke="#334155" />
+                      <text
+                        x="0"
+                        y="-4"
+                        textAnchor="middle"
+                        fill={energized ? "#4ade80" : "#fbbf24"}
+                        fontSize="10"
+                        fontWeight="800"
+                        fontFamily="monospace"
+                      >
+                        {rem.toFixed(1)}s
+                      </text>
+                      {/* Live Countdown Progress Bar */}
+                      <rect x="-29" y="4" width="58" height="4" rx="2" fill="#1e293b" />
+                      <rect x="-29" y="4" width={58 * prog} height="4" rx="2" fill={energized ? "#10b981" : "#f59e0b"} />
+                      <text x="0" y="15" textAnchor="middle" fill="#94a3b8" fontSize="6.8" fontWeight="700" fontFamily="monospace">
+                        {modeTag} • {energized ? "CLOSED" : "OPEN"}
+                      </text>
+                    </g>
+                  );
+                })()}
+
+              {c.kind === "buck_converter" &&
+                (() => {
+                  const active = (st?.litIntensity ?? 0) > 0.5;
+                  return (
+                    <g>
+                      <line x1="-20" y1="18" x2="-20" y2="32" stroke="#ef4444" strokeWidth="2.5" />
+                      <line x1="0" y1="18" x2="0" y2="32" stroke="#3b82f6" strokeWidth="2.5" />
+                      <line x1="20" y1="18" x2="20" y2="32" stroke="#10b981" strokeWidth="2.5" />
+                      <rect x="-34" y="-20" width="68" height="40" rx="6" fill="#1e3a8a" stroke={active ? "#38bdf8" : "#60a5fa"} strokeWidth="1.8" />
+                      <rect x="-27" y="-13" width="32" height="17" rx="3" fill="#020617" stroke="#334155" />
+                      <text x="-11" y="-1.5" textAnchor="middle" fill={active ? "#f43f5e" : "#475569"} fontSize="9" fontWeight="800" fontFamily="monospace">
+                        {c.value.toFixed(1)}V
+                      </text>
+                      <circle cx="18" cy="-4" r="9.5" fill="#334155" stroke="#d97706" strokeWidth="3" />
+                      <text x="0" y="14" textAnchor="middle" fill="#bae6fd" fontSize="7" fontWeight="700" fontFamily="monospace">
+                        BUCK DC-DC
+                      </text>
+                    </g>
+                  );
+                })()}
+
+              {c.kind === "incandescent_lamp" &&
+                (() => {
+                  const glow = isSimulating ? Math.min(1, st?.litIntensity ?? 0) : 0;
+                  return (
+                    <g>
+                      <line x1="-30" y1="0" x2="30" y2="0" stroke="#94a3b8" strokeWidth="2.8" />
+                      {glow > 0.1 && (
+                        <circle
+                          cx="0"
+                          cy="-4"
+                          r={18 + glow * 18}
+                          fill="#fde047"
+                          opacity={glow * 0.55}
+                          filter="url(#glowCyan)"
+                        />
+                      )}
+                      <circle
+                        cx="0"
+                        cy="-4"
+                        r="15"
+                        fill={glow > 0.1 ? "#fef08a" : "#cbd5e1"}
+                        fillOpacity={0.3 + glow * 0.65}
+                        stroke={glow > 0.1 ? "#facc15" : "#64748b"}
+                        strokeWidth="1.8"
+                      />
+                      <path
+                        d="M -6 5 L -4 -6 L 0 0 L 4 -6 L 6 5"
+                        fill="none"
+                        stroke={glow > 0.1 ? "#f97316" : "#475569"}
+                        strokeWidth="2.2"
+                      />
+                      <rect x="-8" y="10" width="16" height="8" rx="2" fill="#94a3b8" stroke="#475569" />
+                    </g>
+                  );
+                })()}
+
+              {c.kind === "car_horn" &&
+                (() => {
+                  const honk = Boolean(isSimulating && st?.hornActive);
+                  return (
+                    <g>
+                      <line x1="-30" y1="0" x2="30" y2="0" stroke="#94a3b8" strokeWidth="3" />
+                      {honk && (
+                        <>
+                          <circle cx="0" cy="0" r="30" fill="none" stroke="#f59e0b" strokeWidth="2.5" opacity="0.8" />
+                          <circle cx="0" cy="0" r="38" fill="none" stroke="#ef4444" strokeWidth="1.8" opacity="0.55" />
+                        </>
+                      )}
+                      <circle cx="0" cy="0" r="22" fill="#18181b" stroke={honk ? "#f59e0b" : "#dc2626"} strokeWidth="3" />
+                      <circle cx="0" cy="0" r="14" fill="#27272a" stroke="#71717a" strokeWidth="1.5" />
+                      <circle cx="0" cy="0" r="5" fill={honk ? "#f59e0b" : "#dc2626"} />
+                    </g>
+                  );
+                })()}
+
+              {c.kind === "supercapacitor" &&
+                (() => {
+                  const pct = Math.max(0, Math.min(100, c.params?.chargePct ?? Math.round((st?.litIntensity ?? 0) * 100)));
+                  return (
+                    <g>
+                      <line x1="-30" y1="0" x2="30" y2="0" stroke="#94a3b8" strokeWidth="2.8" />
+                      <rect x="-20" y="-19" width="40" height="38" rx="7" fill="#065f46" stroke="#34d399" strokeWidth="1.8" />
+                      <text x="0" y="-4" textAnchor="middle" fill="#6ee7b7" fontSize="9.5" fontWeight="800" fontFamily="monospace">
+                        1.0F
+                      </text>
+                      <rect x="-14" y="4" width="28" height="6" rx="2" fill="#022c22" />
+                      <rect x="-14" y="4" width={(28 * pct) / 100} height="6" rx="2" fill="#34d399" />
+                    </g>
+                  );
+                })()}
+
+              {c.kind === "dip_switch" &&
+                (() => {
+                  const bits = c.params?.dipBits ?? [true, false, true, false];
+                  return (
+                    <g>
+                      <line x1="-30" y1="16" x2="-30" y2="24" stroke="#cbd5e1" strokeWidth="2.2" />
+                      <line x1="-10" y1="16" x2="-10" y2="24" stroke="#cbd5e1" strokeWidth="2.2" />
+                      <line x1="10" y1="16" x2="10" y2="24" stroke="#cbd5e1" strokeWidth="2.2" />
+                      <line x1="30" y1="16" x2="30" y2="24" stroke="#cbd5e1" strokeWidth="2.2" />
+                      <rect x="-34" y="-18" width="68" height="36" rx="5" fill="#dc2626" stroke="#fca5a5" strokeWidth="1.8" />
+                      {[-24, -8, 8, 24].map((sx, idx) => (
+                        <g key={sx}>
+                          <rect x={sx - 4.5} y="-10" width="9" height="20" rx="2" fill="#0f172a" />
+                          <rect
+                            x={sx - 3.5}
+                            y={bits[idx] ? "-8" : "1"}
+                            width="7"
+                            height="8"
+                            rx="1.2"
+                            fill={bits[idx] ? "#4ade80" : "#e2e8f0"}
+                          />
+                        </g>
+                      ))}
+                    </g>
+                  );
+                })()}
               </g>
 
               {/* Animated "Magic Smoke" Visual when Overheated / Overdriven in Realistic Physics Mode */}
@@ -1717,6 +1907,7 @@ export function BreadboardCanvas({
               c.kind === "battery_coin" ||
               c.kind === "battery_lipo" ||
               c.kind === "battery_9v" ||
+              c.kind === "battery_car" ||
               c.kind === "solar_panel";
             const isBoardPart =
               c.kind === "mcu" || c.kind === "rpi_pico" || c.kind === "arduino_uno";
@@ -1833,6 +2024,12 @@ export function BreadboardCanvas({
                         "sound_sensor",
                         "joystick",
                         "relay",
+                        "delay_timer",
+                        "dip_switch",
+                        "buck_converter",
+                        "incandescent_lamp",
+                        "car_horn",
+                        "supercapacitor",
                         "fuse",
                         "ic_555",
                         "reg_7805",

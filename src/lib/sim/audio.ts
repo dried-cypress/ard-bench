@@ -91,3 +91,30 @@ export function playStepSuccessChime(): void {
   setTimeout(() => playTone(659.25, 130, "triangle"), 110);
   setTimeout(() => playTone(783.99, 200, "triangle"), 220);
 }
+
+/** Realistic dual-tone automotive car horn (400 Hz + 500 Hz klaxon) */
+export function playCarHorn(durationMs = 360): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(0.001, now);
+  master.gain.exponentialRampToValueAtTime(0.06, now + 0.025);
+  master.gain.setValueAtTime(0.055, now + Math.max(0.05, durationMs / 1000 - 0.04));
+  master.gain.exponentialRampToValueAtTime(0.0001, now + durationMs / 1000);
+  master.connect(ctx.destination);
+
+  for (const freq of [400, 500]) {
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(freq, now);
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(1400, now);
+    osc.connect(filter);
+    filter.connect(master);
+    osc.start(now);
+    osc.stop(now + durationMs / 1000 + 0.02);
+  }
+}

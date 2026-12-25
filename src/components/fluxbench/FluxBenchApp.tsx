@@ -36,7 +36,7 @@ import {
   Wrench,
   Zap,
 } from "lucide-react";
-import { playRelayClick, playSirenPulse } from "@/lib/sim/audio";
+import { playCarHorn, playRelayClick, playSirenPulse } from "@/lib/sim/audio";
 import { canAutoPlugIntoBreadboard, snapComponentToBreadboard } from "@/lib/sim/breadboard";
 import { evaluateFirmwareCode } from "@/lib/sim/codeRunner";
 import { COMPONENT_KNOWLEDGE, type GuideChapterId } from "@/lib/sim/knowledge";
@@ -87,7 +87,9 @@ const PALETTE_ITEMS: PaletteItem[] = [
   { kind: "battery_coin", category: "Power", label: "CR2032 Coin", defaultVal: 3.0, unit: "V", pins: ["+", "-"], badge: "3.0V", params: { capacityMah: 225, internalEsr: 15 } },
   { kind: "battery_lipo", category: "Power", label: "LiPo Pack", defaultVal: 3.7, unit: "V", pins: ["+", "-"], badge: "3.7V", params: { capacityMah: 2000, internalEsr: 0.09 } },
   { kind: "battery_9v", category: "Power", label: "9V Battery", defaultVal: 9.0, unit: "V", pins: ["+", "-"], badge: "9.0V", params: { capacityMah: 550, internalEsr: 1.5 } },
+  { kind: "battery_car", category: "Power", label: "12V Car Battery", defaultVal: 12.6, unit: "V", pins: ["+", "-"], badge: "12V 60Ah", params: { capacityMah: 60000, internalEsr: 0.015 } },
   { kind: "solar_panel", category: "Power", label: "Solar Panel 5V", defaultVal: 5.5, unit: "V", pins: ["+", "-"], badge: "SOLAR", params: { internalEsr: 8 } },
+  { kind: "buck_converter", category: "Power", label: "DC-DC Buck", defaultVal: 5.0, unit: "V", pins: ["IN+", "GND", "OUT+"], badge: "12→5V" },
   { kind: "vsource", category: "Power", label: "Bench PSU", defaultVal: 5.0, unit: "V", pins: ["+", "-"], badge: "5-20V", params: { currentLimitA: 2.0 } },
   { kind: "fuse", category: "Power", label: "Glass Fuse 500mA", defaultVal: 0.5, unit: "A", pins: ["A", "B"], badge: "500mA", params: { fuseBlown: false } },
   { kind: "ground", category: "Power", label: "Ground (GND)", defaultVal: 0, unit: "V", pins: ["GND"], badge: "0V" },
@@ -95,11 +97,14 @@ const PALETTE_ITEMS: PaletteItem[] = [
   // Passives & Controls
   { kind: "resistor", category: "Passives", label: "Resistor", defaultVal: 330, unit: "Ω", pins: ["A", "B"], badge: "330Ω" },
   { kind: "capacitor", category: "Passives", label: "Capacitor", defaultVal: 10, unit: "µF", pins: ["+", "-"], badge: "10µF" },
+  { kind: "supercapacitor", category: "Passives", label: "1F Supercapacitor", defaultVal: 5.0, unit: "V", pins: ["+", "-"], badge: "1.0F", params: { chargePct: 0 } },
   { kind: "inductor", category: "Passives", label: "Inductor", defaultVal: 47, unit: "µH", pins: ["A", "B"], badge: "47µH" },
   { kind: "potentiometer", category: "Passives", label: "Potentiometer", defaultVal: 10000, unit: "Ω", pins: ["1", "W", "3"], badge: "10kΩ", params: { wiperPct: 50 } },
   { kind: "switch", category: "Passives", label: "Slide Switch", defaultVal: 0, unit: "Ω", pins: ["A", "B"], badge: "ON/OFF", params: { closed: true } },
+  { kind: "dip_switch", category: "Passives", label: "4-Way DIP Switch", defaultVal: 5, unit: "V", pins: ["SW1", "SW2", "SW3", "SW4"], badge: "4-BIT", params: { dipBits: [true, false, true, false] } },
   { kind: "button", category: "Passives", label: "Pushbutton", defaultVal: 0, unit: "Ω", pins: ["A", "B"], badge: "TACT", params: { pressed: false } },
   { kind: "relay", category: "Passives", label: "5V SPDT Relay", defaultVal: 5.0, unit: "V", pins: ["COIL+", "COIL-", "COM", "NO"], badge: "RELAY" },
+  { kind: "delay_timer", category: "Passives", label: "Timed Delay Relay", defaultVal: 3.0, unit: "s", pins: ["IN+", "GND", "COM", "NO"], badge: "TIMER", params: { delaySec: 3.0, delayMode: "on_delay", triggerStartSec: null, manualTrigger: false } },
 
   // Semiconductors & ICs
   { kind: "diode", category: "ICs", label: "Diode 1N4148", defaultVal: 0.7, unit: "V", pins: ["A", "K"], badge: "0.7V" },
@@ -134,6 +139,8 @@ const PALETTE_ITEMS: PaletteItem[] = [
   { kind: "rgb_led", category: "Outputs", label: "RGB LED", defaultVal: 2.2, unit: "V", pins: ["R", "G", "B", "GND"], badge: "RGB" },
   { kind: "neopixel", category: "Outputs", label: "NeoPixel Ring", defaultVal: 5, unit: "V", pins: ["VCC", "DIN", "GND"], badge: "WS2812" },
   { kind: "buzzer", category: "Outputs", label: "Piezo Buzzer", defaultVal: 5, unit: "V", pins: ["+", "-"], badge: "AUDIO" },
+  { kind: "car_horn", category: "Outputs", label: "12V Car Horn", defaultVal: 12, unit: "V", pins: ["+", "-"], badge: "HONK!" },
+  { kind: "incandescent_lamp", category: "Outputs", label: "12V Headlight Bulb", defaultVal: 12, unit: "V", pins: ["A", "B"], badge: "12V BULB" },
   { kind: "motor", category: "Outputs", label: "DC Motor", defaultVal: 12, unit: "V", pins: ["+", "-"], badge: "MECH" },
   { kind: "servo", category: "Outputs", label: "Micro Servo", defaultVal: 5, unit: "V", pins: ["VCC", "PWM", "GND"], badge: "SG90" },
   { kind: "oled", category: "Outputs", label: "OLED 0x3C", defaultVal: 3.3, unit: "V", pins: ["VCC", "GND", "SDA"], badge: "I2C" },
@@ -513,10 +520,10 @@ export function FluxBenchApp() {
     [components, wires, env, simClockSec, codeOverrides, breadboardCols]
   );
 
-  // Audible Mechanical Relay Click whenever a relay changes energized state!
+  // Audible Mechanical Relay Click whenever a relay OR timed delay relay changes energized state!
   useEffect(() => {
     for (const c of components) {
-      if (c.kind !== "relay") continue;
+      if (c.kind !== "relay" && c.kind !== "delay_timer") continue;
       const energized = Boolean(telemetry.componentStats[c.id]?.relayEnergized);
       const prev = prevRelayStateRef.current[c.id];
       if (prev !== undefined && prev !== energized && env.soundEnabled && isSimulating) {
@@ -525,6 +532,67 @@ export function FluxBenchApp() {
       prevRelayStateRef.current[c.id] = energized;
     }
   }, [components, telemetry.componentStats, env.soundEnabled, isSimulating]);
+
+  // Timed Delay Relay auto-start/reset tracking & Supercapacitor live charge/discharge
+  useEffect(() => {
+    if (!isSimulating) return;
+    let needsUpdate = false;
+    const updates = new Map<string, Partial<NonNullable<CircuitComponent["params"]>>>();
+
+    for (const c of components) {
+      const st = telemetry.componentStats[c.id];
+      if (c.kind === "delay_timer" && st) {
+        const inV = st.nodeVPos - st.nodeVNeg;
+        const triggered = inV >= 2.4 || Boolean(c.params?.manualTrigger);
+        const curStart = c.params?.triggerStartSec;
+        if (triggered && (curStart === null || curStart === undefined)) {
+          updates.set(c.id, { triggerStartSec: simClockSec });
+          needsUpdate = true;
+        } else if (!triggered && curStart !== null && curStart !== undefined) {
+          updates.set(c.id, { triggerStartSec: null });
+          needsUpdate = true;
+        }
+      } else if (c.kind === "supercapacitor" && st) {
+        const curPct = c.params?.chargePct ?? 0;
+        const targetV = Math.min(5.5, c.value || 5.0);
+        const vAcross = st.voltageDrop;
+        let nextPct = curPct;
+        if (vAcross > 0.6 && vAcross > (curPct / 100) * targetV + 0.15) {
+          nextPct = Math.min(100, curPct + 2.5);
+        } else if (curPct > 0 && st.currentA > 0.002 && vAcross < (curPct / 100) * targetV) {
+          nextPct = Math.max(0, curPct - 1.2);
+        }
+        if (Math.abs(nextPct - curPct) >= 0.5) {
+          updates.set(c.id, { chargePct: Number(nextPct.toFixed(1)) });
+          needsUpdate = true;
+        }
+      }
+    }
+
+    if (needsUpdate) {
+      setComponents((prev) =>
+        prev.map((c) => {
+          const patch = updates.get(c.id);
+          return patch ? { ...c, params: { ...c.params, ...patch } } : c;
+        })
+      );
+    }
+  }, [simClockSec, isSimulating, components, telemetry.componentStats]);
+
+  // Audible 12V Dual-Tone Car Horn when energized
+  const anyHornActive = useMemo(
+    () => components.some((c) => c.kind === "car_horn" && telemetry.componentStats[c.id]?.hornActive),
+    [components, telemetry.componentStats]
+  );
+
+  useEffect(() => {
+    if (!env.soundEnabled || !isSimulating || !anyHornActive) return;
+    playCarHorn(380);
+    const id = window.setInterval(() => {
+      playCarHorn(380);
+    }, 750);
+    return () => window.clearInterval(id);
+  }, [env.soundEnabled, isSimulating, anyHornActive]);
 
   useEffect(() => {
     if (!env.soundEnabled || !isSimulating || telemetry.buzzerActiveHz <= 0) return;
@@ -705,6 +773,34 @@ export function FluxBenchApp() {
           const next = !c.params?.soundClap;
           flashToast(`Sound Mic: ${next ? "CLAP TRIGGERED!" : "Quiet"}`);
           return { ...c, params: { ...c.params, soundClap: next } };
+        }
+        if (c.kind === "delay_timer") {
+          const nextTrig = !c.params?.manualTrigger;
+          flashToast(
+            nextTrig
+              ? `Timed Delay: Triggered (${(c.params?.delaySec ?? 3).toFixed(1)}s countdown started!)`
+              : "Timed Delay: Trigger Reset"
+          );
+          return {
+            ...c,
+            params: {
+              ...c.params,
+              manualTrigger: nextTrig,
+              triggerStartSec: nextTrig ? simClockSec : null,
+            },
+          };
+        }
+        if (c.kind === "dip_switch") {
+          const cur = c.params?.dipBits ?? [true, false, true, false];
+          const val =
+            ((cur[0] ? 8 : 0) + (cur[1] ? 4 : 0) + (cur[2] ? 2 : 0) + (cur[3] ? 1 : 0) + 1) % 16;
+          const nextBits: [boolean, boolean, boolean, boolean] = [
+            Boolean(val & 8),
+            Boolean(val & 4),
+            Boolean(val & 2),
+            Boolean(val & 1),
+          ];
+          return { ...c, params: { ...c.params, dipBits: nextBits } };
         }
         return c;
       })
@@ -1859,6 +1955,143 @@ export function FluxBenchApp() {
                               {pat}
                             </button>
                           ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {selectedComp.kind === "delay_timer" && (
+                      <div className="space-y-2 font-mono">
+                        <label className="block space-y-1">
+                          <div className="flex justify-between text-slate-400">
+                            <span>Delay Time</span>
+                            <span className="text-amber-300">
+                              {(selectedComp.params?.delaySec ?? 3.0).toFixed(1)} s
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min="0.5"
+                            max="15"
+                            step="0.5"
+                            value={selectedComp.params?.delaySec ?? 3.0}
+                            onChange={(e) =>
+                              handleUpdateCompParam(selectedComp.id, {
+                                delaySec: Number(e.target.value),
+                              })
+                            }
+                            className="w-full accent-amber-400 cursor-pointer"
+                          />
+                        </label>
+                        <div className="grid grid-cols-3 gap-1 text-[10px]">
+                          {(
+                            [
+                              ["on_delay", "Delay-ON"],
+                              ["off_delay", "Delay-OFF"],
+                              ["cycle", "Flasher"],
+                            ] as const
+                          ).map(([mId, mLabel]) => (
+                            <button
+                              key={mId}
+                              onClick={() =>
+                                handleUpdateCompParam(selectedComp.id, {
+                                  delayMode: mId,
+                                  triggerStartSec: simClockSec,
+                                })
+                              }
+                              className={`py-1 rounded-md border font-semibold cursor-pointer ${
+                                (selectedComp.params?.delayMode ?? "on_delay") === mId
+                                  ? "bg-amber-500 text-slate-950 border-amber-400"
+                                  : "bg-[#0d1017] text-slate-300 border-[#262c3a]"
+                              }`}
+                            >
+                              {mLabel}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          onClick={() =>
+                            handleUpdateCompParam(selectedComp.id, {
+                              manualTrigger: true,
+                              triggerStartSec: simClockSec,
+                            })
+                          }
+                          className="w-full py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 font-semibold cursor-pointer"
+                        >
+                          ⏱ Trigger / Restart Countdown
+                        </button>
+                      </div>
+                    )}
+
+                    {selectedComp.kind === "buck_converter" && (
+                      <label className="block space-y-1 font-mono">
+                        <div className="flex justify-between text-slate-400">
+                          <span>Target Output</span>
+                          <span className="text-cyan-300">{selectedComp.value.toFixed(1)} V</span>
+                        </div>
+                        <input
+                          type="range"
+                          min="1.5"
+                          max="12.0"
+                          step="0.5"
+                          value={selectedComp.value}
+                          onChange={(e) =>
+                            handleUpdateCompValue(selectedComp.id, Number(e.target.value))
+                          }
+                          className="w-full accent-cyan-400 cursor-pointer"
+                        />
+                      </label>
+                    )}
+
+                    {selectedComp.kind === "dip_switch" && (
+                      <div className="space-y-1.5 font-mono">
+                        <div className="text-[10px] text-slate-400">Toggle 4-Bit DIP Switches</div>
+                        <div className="grid grid-cols-4 gap-1">
+                          {(selectedComp.params?.dipBits ?? [true, false, true, false]).map(
+                            (bit, idx) => (
+                              <button
+                                key={idx}
+                                onClick={() => {
+                                  const next = [
+                                    ...(selectedComp.params?.dipBits ?? [true, false, true, false]),
+                                  ] as [boolean, boolean, boolean, boolean];
+                                  next[idx] = !next[idx];
+                                  handleUpdateCompParam(selectedComp.id, { dipBits: next });
+                                }}
+                                className={`py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                                  bit
+                                    ? "bg-emerald-500 text-slate-950 border-emerald-400"
+                                    : "bg-[#0d1017] text-slate-400 border-[#262c3a]"
+                                }`}
+                              >
+                                S{idx + 1}:{bit ? "1" : "0"}
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {selectedComp.kind === "supercapacitor" && (
+                      <div className="space-y-1.5 font-mono">
+                        <div className="flex justify-between text-[11px] text-slate-400">
+                          <span>Stored Charge</span>
+                          <span className="text-emerald-300">
+                            {Math.round(selectedComp.params?.chargePct ?? 0)}%
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            onClick={() => handleUpdateCompParam(selectedComp.id, { chargePct: 100 })}
+                            className="py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-semibold cursor-pointer"
+                          >
+                            Charge 100%
+                          </button>
+                          <button
+                            onClick={() => handleUpdateCompParam(selectedComp.id, { chargePct: 0 })}
+                            className="py-1 rounded-lg bg-slate-800 border border-slate-600 text-slate-300 text-[11px] font-semibold cursor-pointer"
+                          >
+                            Discharge 0%
+                          </button>
                         </div>
                       </div>
                     )}

@@ -496,6 +496,76 @@ export function ComponentThumbnail({
           )}
         </g>
       )}
+
+      {kind === "battery_car" && (
+        <g>
+          <rect x="-34" y="-20" width="68" height="44" rx="5" fill="#18181b" stroke="#52525b" strokeWidth="2" />
+          <rect x="-34" y="-20" width="68" height="11" rx="3" fill="#dc2626" />
+          <rect x="-25" y="-29" width="10" height="9" rx="2" fill="#ef4444" stroke="#fecaca" strokeWidth="1.2" />
+          <rect x="15" y="-29" width="10" height="9" rx="2" fill="#3b82f6" stroke="#bfdbfe" strokeWidth="1.2" />
+          <text x="0" y="7" textAnchor="middle" fill="#fef08a" fontSize="10.5" fontWeight="900" fontFamily="monospace">12V CAR</text>
+          <text x="0" y="18" textAnchor="middle" fill="#94a3b8" fontSize="7" fontFamily="monospace">60Ah AGM</text>
+        </g>
+      )}
+
+      {kind === "delay_timer" && (
+        <g>
+          <rect x="-34" y="-22" width="68" height="44" rx="6" fill="#0f172a" stroke="#f59e0b" strokeWidth="2" />
+          <rect x="-26" y="-14" width="52" height="18" rx="3" fill="#020617" stroke="#334155" />
+          <text x="0" y="-2" textAnchor="middle" fill="#fbbf24" fontSize="10" fontWeight="800" fontFamily="monospace">03.0s</text>
+          <text x="0" y="15" textAnchor="middle" fill="#94a3b8" fontSize="7.5" fontWeight="700" fontFamily="monospace">DELAY RLY</text>
+        </g>
+      )}
+
+      {kind === "buck_converter" && (
+        <g>
+          <rect x="-34" y="-20" width="68" height="40" rx="5" fill="#1e3a8a" stroke="#60a5fa" strokeWidth="1.8" />
+          <rect x="-26" y="-12" width="30" height="16" rx="2" fill="#020617" />
+          <text x="-11" y="-1" textAnchor="middle" fill="#f43f5e" fontSize="8.5" fontWeight="800" fontFamily="monospace">5.0V</text>
+          <circle cx="16" cy="-4" r="9" fill="#334155" stroke="#d97706" strokeWidth="3" />
+          <text x="0" y="15" textAnchor="middle" fill="#bae6fd" fontSize="7" fontFamily="monospace">BUCK DC-DC</text>
+        </g>
+      )}
+
+      {kind === "incandescent_lamp" && (
+        <g>
+          <line x1="-36" y1="0" x2="36" y2="0" stroke="#94a3b8" strokeWidth="2.8" />
+          <circle cx="0" cy="-2" r="20" fill="#fde047" opacity="0.28" />
+          <circle cx="0" cy="-2" r="15" fill="#fef9c3" fillOpacity="0.8" stroke="#eab308" strokeWidth="2" />
+          <path d="M -6 6 L -4 -4 L 0 1 L 4 -4 L 6 6" fill="none" stroke="#d97706" strokeWidth="2.2" />
+          <rect x="-8" y="12" width="16" height="8" rx="2" fill="#94a3b8" />
+        </g>
+      )}
+
+      {kind === "car_horn" && (
+        <g>
+          <circle cx="0" cy="0" r="22" fill="#18181b" stroke="#dc2626" strokeWidth="3" />
+          <circle cx="0" cy="0" r="14" fill="#27272a" stroke="#71717a" strokeWidth="1.6" />
+          <circle cx="0" cy="0" r="5" fill="#dc2626" />
+          <text x="0" y="29" textAnchor="middle" fill="#fca5a5" fontSize="7.5" fontWeight="800" fontFamily="monospace">HORN 12V</text>
+        </g>
+      )}
+
+      {kind === "supercapacitor" && (
+        <g>
+          <line x1="-36" y1="0" x2="36" y2="0" stroke="#94a3b8" strokeWidth="3" />
+          <rect x="-22" y="-20" width="44" height="40" rx="8" fill="#065f46" stroke="#34d399" strokeWidth="2" />
+          <text x="0" y="-2" textAnchor="middle" fill="#6ee7b7" fontSize="10" fontWeight="800" fontFamily="monospace">1.0 F</text>
+          <text x="0" y="10" textAnchor="middle" fill="#a7f3d0" fontSize="7" fontFamily="monospace">SUPERCAP</text>
+        </g>
+      )}
+
+      {kind === "dip_switch" && (
+        <g>
+          <rect x="-32" y="-18" width="64" height="36" rx="5" fill="#dc2626" stroke="#fca5a5" strokeWidth="1.8" />
+          {[-20, -7, 7, 20].map((sx, idx) => (
+            <g key={sx}>
+              <rect x={sx - 4} y="-10" width="8" height="20" rx="2" fill="#0f172a" />
+              <rect x={sx - 3.2} y={idx % 2 === 0 ? "-8" : "1"} width="6.4" height="8" rx="1.2" fill="#f8fafc" />
+            </g>
+          ))}
+        </g>
+      )}
     </svg>
   );
 }

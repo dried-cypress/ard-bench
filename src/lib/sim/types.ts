@@ -13,10 +13,13 @@ export type ComponentKind =
   | "battery_coin"
   | "battery_lipo"
   | "battery_9v"
+  | "battery_car"
   | "solar_panel"
+  | "buck_converter"
   | "fuse"
   | "resistor"
   | "capacitor"
+  | "supercapacitor"
   | "inductor"
   | "led"
   | "rgb_led"
@@ -35,8 +38,10 @@ export type ComponentKind =
   | "logic_xor"
   | "potentiometer"
   | "switch"
+  | "dip_switch"
   | "button"
   | "relay"
+  | "delay_timer"
   | "mcu"
   | "rpi_pico"
   | "arduino_uno"
@@ -48,6 +53,8 @@ export type ComponentKind =
   | "sound_sensor"
   | "keypad"
   | "buzzer"
+  | "car_horn"
+  | "incandescent_lamp"
   | "oled"
   | "lcd_16x2"
   | "led_matrix"
@@ -94,6 +101,12 @@ export interface CircuitComponent {
     lastKey?: string;
     lcdText?: string;
     matrixPattern?: "smile" | "heart" | "wave";
+    delaySec?: number;
+    delayMode?: "on_delay" | "off_delay" | "cycle";
+    triggerStartSec?: number | null;
+    manualTrigger?: boolean;
+    dipBits?: [boolean, boolean, boolean, boolean];
+    chargePct?: number;
   };
   highlightedByAi?: boolean;
   optionalDropZone?: boolean;
@@ -150,6 +163,9 @@ export interface ComponentTelemetry {
   smoking?: boolean;
   fuseTripped?: boolean;
   relayEnergized?: boolean;
+  timerRemainingSec?: number;
+  timerProgress?: number;
+  hornActive?: boolean;
   litIntensity: number;
   stateLabel: string;
   servoAngleDeg?: number;
