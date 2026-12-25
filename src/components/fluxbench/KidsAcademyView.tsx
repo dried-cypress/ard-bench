@@ -25,6 +25,7 @@ interface KidsAcademyViewProps {
   onChangePsuVoltage: (v: number) => void;
   onToggleSim: () => void;
   onLaunchMcp: () => void;
+  onOpenGuide: () => void;
 }
 
 const BANANA_KEYS = [
@@ -47,6 +48,7 @@ export function KidsAcademyView({
   onChangePsuVoltage,
   onToggleSim,
   onLaunchMcp,
+  onOpenGuide,
 }: KidsAcademyViewProps) {
   const [subView, setSubView] = useState<"hub" | "quest">("hub");
   const [filter, setFilter] = useState<string>("All");
@@ -124,10 +126,16 @@ export function KidsAcademyView({
             </p>
             <div className="flex flex-wrap gap-3 pt-1">
               <button
+                onClick={onOpenGuide}
+                className="px-4 py-2.5 rounded-xl bg-white text-teal-800 hover:bg-teal-50 font-bold text-sm shadow cursor-pointer"
+              >
+                🎧 Beginner Guide (Voiceover)
+              </button>
+              <button
                 onClick={() => startQuest("laser-tripwire-quest")}
                 className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm shadow cursor-pointer"
               >
-                ▶ Start Beginner Quest (Laser Alarm)
+                ▶ Start Laser Alarm Quest
               </button>
               <button
                 onClick={() => startQuest("banana-piano-quest")}
