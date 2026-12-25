@@ -203,6 +203,15 @@ export function runCircuitSimulation(
   );
   const hasPianoKey = env.activePianoKey !== null;
 
+  // Track which nets are already driven by external batteries / bench PSUs
+  const externallyPoweredNets = new Set<string>();
+  for (const c of activeComponents) {
+    if (isBatteryOrSource(c.kind)) {
+      const posNet = ds.find(pinKey(c.id, c.pins[0] ?? "+"));
+      externallyPoweredNets.add(posNet);
+    }
+  }
+
   for (const c of activeComponents) {
     if (isBatteryOrSource(c.kind)) {
       const posNet = ds.find(pinKey(c.id, c.pins[0] ?? "+"));
@@ -246,23 +255,29 @@ export function runCircuitSimulation(
       primaryPwmFreqHz = c.params?.pwmFreqHz ?? 1000;
 
       if (c.pins.includes("3V3")) {
-        vBranches.push({
-          compId: `${c.id}_rail`,
-          posNet: ds.find(pinKey(c.id, "3V3")),
-          negNet: ds.find(pinKey(c.id, gndPin)),
-          voltage: 3.3 * Math.min(1.02, batteryFactor),
-          esr: 0.12,
-        });
+        const railNet = ds.find(pinKey(c.id, "3V3"));
+        if (!externallyPoweredNets.has(railNet)) {
+          vBranches.push({
+            compId: `${c.id}_rail`,
+            posNet: railNet,
+            negNet: ds.find(pinKey(c.id, gndPin)),
+            voltage: 3.3 * Math.min(1.02, batteryFactor),
+            esr: 0.12,
+          });
+        }
       }
       if (c.pins.includes("5V") || c.pins.includes("VBUS")) {
         const p5 = c.pins.includes("5V") ? "5V" : "VBUS";
-        vBranches.push({
-          compId: `${c.id}_rail5v`,
-          posNet: ds.find(pinKey(c.id, p5)),
-          negNet: ds.find(pinKey(c.id, gndPin)),
-          voltage: 5.0 * Math.min(1.02, batteryFactor),
-          esr: 0.12,
-        });
+        const railNet = ds.find(pinKey(c.id, p5));
+        if (!externallyPoweredNets.has(railNet)) {
+          vBranches.push({
+            compId: `${c.id}_rail5v`,
+            posNet: railNet,
+            negNet: ds.find(pinKey(c.id, gndPin)),
+            voltage: 5.0 * Math.min(1.02, batteryFactor),
+            esr: 0.12,
+          });
+        }
       }
       if (c.pins.includes("PWM")) {
         vBranches.push({
@@ -447,6 +462,13 @@ export function runCircuitSimulation(
         const targetV = Math.max(0, Math.min(primarySupplyV || 5, 2.5 + vDiff * 12));
         stampResistor(p2, gndRoot ?? p1, 80);
         if (gndRoot) stampCurrentSource(gndRoot, p2, targetV / 80);
+      } else if (isMcuKind(c.kind) && p0) {
+        // When powered by an external battery on its VCC rail, model MCU core quiescent draw (~95Ω)
+        const gndPinName = c.pins.includes("GND") ? "GND" : c.pins[c.pins.length - 1];
+        const gNet = ds.find(pinKey(c.id, gndPinName));
+        if (externallyPoweredNets.has(p0)) {
+          stampResistor(p0, gNet, 95);
+        }
       } else if (c.kind === "motor" && p0 && p1) {
         stampResistor(p0, p1, c.params?.coilOhms ?? 11.5);
       } else if (c.kind === "servo" && p0 && p1) {
