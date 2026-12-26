@@ -76,6 +76,7 @@ export async function POST(req: NextRequest) {
         { status: 409 }
       );
     }
+    console.error("[auth/register] failed:", err instanceof Error ? err.message : err);
     metric("auth.register", 1, { outcome: "error" });
     return NextResponse.json(
       { error: "Could not register account. Please try again." },

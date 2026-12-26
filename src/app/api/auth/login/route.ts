@@ -44,7 +44,8 @@ export async function POST(req: NextRequest) {
     const res = NextResponse.json({ user });
     res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions());
     return res;
-  } catch {
+  } catch (err) {
+    console.error("[auth/login] failed:", err instanceof Error ? err.message : err);
     metric("auth.login", 1, { outcome: "error" });
     return NextResponse.json(
       { error: "Could not sign in right now. Please try again." },
