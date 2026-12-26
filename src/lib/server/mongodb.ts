@@ -45,16 +45,30 @@ export interface ApiKeyDoc {
 declare global {
   // eslint-disable-next-line no-var
   var __fluxbenchMongoPromise: Promise<MongoClient> | undefined;
+  // eslint-disable-next-line no-var
+  var __fluxbenchIndexesPromise: Promise<void> | undefined;
+}
+
+/**
+ * Connection string resolution order:
+ * 1. FLUXBENCH_MONGODB_URI — injected by the Vercel Marketplace MongoDB Atlas integration
+ * 2. MONGODB_URI — manual / self-hosted fallback
+ */
+function resolveMongoUri(): string | undefined {
+  return process.env.FLUXBENCH_MONGODB_URI || process.env.MONGODB_URI;
 }
 
 function getMongoClientPromise(): Promise<MongoClient> {
-  const uri = process.env.MONGODB_URI;
+  const uri = resolveMongoUri();
   if (!uri) {
-    throw new Error("MONGODB_URI environment variable is not configured.");
+    throw new Error(
+      "No MongoDB connection string configured (set FLUXBENCH_MONGODB_URI or MONGODB_URI).",
+    );
   }
 
   if (!globalThis.__fluxbenchMongoPromise) {
     const client = new MongoClient(uri, {
+      appName: "fluxbench",
       maxPoolSize: 10,
       serverSelectionTimeoutMS: 6000,
     });
@@ -69,7 +83,31 @@ function getMongoClientPromise(): Promise<MongoClient> {
 export async function getDb(): Promise<Db> {
   const client = await getMongoClientPromise();
   const dbName = process.env.MONGODB_DB || "fluxbench";
-  return client.db(dbName);
+  const db = client.db(dbName);
+  await ensureIndexes(db);
+  return db;
+}
+
+/** Idempotently creates required indexes once per server instance. */
+function ensureIndexes(db: Db): Promise<void> {
+  if (!globalThis.__fluxbenchIndexesPromise) {
+    globalThis.__fluxbenchIndexesPromise = Promise.all([
+      db.collection("users").createIndex({ email: 1 }, { unique: true, name: "email_unique" }),
+      db
+        .collection("simulations")
+        .createIndex({ userId: 1, updatedAt: -1 }, { name: "user_updated" }),
+      db
+        .collection("api_keys")
+        .createIndex({ keyHash: 1 }, { unique: true, name: "keyHash_unique" }),
+      db.collection("api_keys").createIndex({ userId: 1 }, { name: "user" }),
+    ])
+      .then(() => undefined)
+      .catch((err) => {
+        globalThis.__fluxbenchIndexesPromise = undefined;
+        console.error("[fluxbench] index creation failed", err);
+      });
+  }
+  return globalThis.__fluxbenchIndexesPromise;
 }
 
 export async function getUsersCollection(): Promise<Collection<UserDoc>> {
