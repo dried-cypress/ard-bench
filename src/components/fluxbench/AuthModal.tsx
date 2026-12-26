@@ -198,6 +198,25 @@ export function AuthModal({
               ? "Create Account & Sign In"
               : "Sign In"}
           </button>
+
+          {tab === "login" && (
+            <div className="pt-2 border-t border-[#232b3b] flex items-center justify-between gap-2 text-[11px]">
+              <span className="text-slate-400">
+                Want to explore first? Try the public demo:
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail("demo@fluxbench.dev");
+                  setPassword("FluxDemo2026!");
+                  setError(null);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-semibold cursor-pointer shrink-0"
+              >
+                Use Demo Login
+              </button>
+            </div>
+          )}
         </form>
       </div>
     </div>
