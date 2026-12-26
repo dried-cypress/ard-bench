@@ -14,6 +14,7 @@ import {
   Gauge,
   GraduationCap,
   HelpCircle,
+  Home,
   LogIn,
   LogOut,
   Moon,
@@ -66,6 +67,7 @@ import {
 } from "./SavedSimulationsModal";
 import { SchematicCodeView } from "./SchematicCodeView";
 import { ThemeOnboardingModal } from "./ThemeOnboardingModal";
+import { WelcomeHomeView } from "./WelcomeHomeView";
 
 type PaletteCategory = "All" | "Power" | "Passives" | "ICs" | "Sensors" | "Outputs";
 
@@ -164,6 +166,7 @@ interface HistorySnapshot {
 }
 
 export function FluxBenchApp() {
+  const [showHome, setShowHome] = useState(true);
   const [mode, setMode] = useState<AppMode>("breadboard");
   const [presetId, setPresetId] = useState<string>(CIRCUIT_PRESETS[0].id);
 
@@ -227,6 +230,21 @@ export function FluxBenchApp() {
 
   useEffect(() => {
     try {
+      const params = new URLSearchParams(window.location.search);
+      const view = params.get("view");
+      if (
+        view === "breadboard" ||
+        view === "schematic" ||
+        view === "analysis" ||
+        view === "pcb3d" ||
+        view === "mcp" ||
+        view === "academy"
+      ) {
+        setMode(view);
+        setShowHome(false);
+      } else if (view === "home") {
+        setShowHome(true);
+      }
       const stored = window.localStorage.getItem("fluxbench_theme");
       if (stored === "light" || stored === "dark") {
         applyTheme(stored);
@@ -1079,15 +1097,18 @@ export function FluxBenchApp() {
       >
         {/* Left: Brand & Active Project */}
         <div className="flex items-center gap-3 min-w-0">
-          <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-lg shrink-0 ${
+          <button
+            type="button"
+            onClick={() => setShowHome(true)}
+            title="Return to FluxBench Home"
+            className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-lg shrink-0 cursor-pointer transition hover:scale-105 ${
               isKidsSurface
                 ? "bg-teal-500 text-white shadow-sm"
                 : "bg-cyan-500/15 border border-cyan-400/40 text-cyan-400"
             }`}
           >
             ∿
-          </div>
+          </button>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="font-bold tracking-tight text-sm sm:text-base">FluxBench</span>
@@ -1126,6 +1147,20 @@ export function FluxBenchApp() {
                 : "bg-[#0d1017] border-[#262c3a]"
             }`}
           >
+            <button
+              type="button"
+              onClick={() => setShowHome(true)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium transition cursor-pointer ${
+                showHome
+                  ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40"
+                  : isKidsSurface
+                  ? "text-slate-600 hover:text-slate-900"
+                  : "text-slate-400 hover:text-slate-100"
+              }`}
+            >
+              <Home className="w-3.5 h-3.5" />
+              <span>Home</span>
+            </button>
             {(
               [
                 ["breadboard", "Breadboard", Cpu],
@@ -1136,11 +1171,12 @@ export function FluxBenchApp() {
                 ["academy", "Kids Academy", GraduationCap],
               ] as const
             ).map(([id, label, Icon]) => {
-              const active = mode === id;
+              const active = !showHome && mode === id;
               return (
                 <button
                   key={id}
                   onClick={() => {
+                    setShowHome(false);
                     setMode(id);
                     if (id === "analysis" && presetId === "esp32-pwm-workbench") {
                       selectPreset("buck-thermal-lab");
@@ -1375,7 +1411,36 @@ export function FluxBenchApp() {
 
       {/* Main Content Area */}
       <main className="max-w-[1480px] mx-auto p-3 sm:p-5 space-y-4">
-        {mode === "breadboard" && (
+        {showHome && (
+          <WelcomeHomeView
+            theme={theme}
+            onOpenStudio={() => {
+              setShowHome(false);
+              setMode("breadboard");
+            }}
+            onOpenAcademy={() => {
+              setShowHome(false);
+              setMode("academy");
+            }}
+            onOpenAcademyCourse={(targetPresetId) => {
+              selectPreset(targetPresetId);
+              setShowHome(false);
+              setMode("academy");
+            }}
+            onOpenMcp={() => {
+              setShowHome(false);
+              setMode("mcp");
+            }}
+            onOpenAnalysis={() => {
+              if (presetId === "esp32-pwm-workbench") {
+                selectPreset("buck-thermal-lab");
+              }
+              setShowHome(false);
+              setMode("analysis");
+            }}
+          />
+        )}
+        {!showHome && mode === "breadboard" && (
           <>
             {/* Overlay Controls, Wire Color Picker & Live Status Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -2322,7 +2387,7 @@ export function FluxBenchApp() {
           </>
         )}
 
-        {mode === "schematic" && (
+        {!showHome && mode === "schematic" && (
           <SchematicCodeView
             components={components}
             wires={wires}
@@ -2342,7 +2407,7 @@ export function FluxBenchApp() {
           />
         )}
 
-        {mode === "analysis" && (
+        {!showHome && mode === "analysis" && (
           <AnalysisLabView
             components={components}
             wires={wires}
@@ -2366,7 +2431,7 @@ export function FluxBenchApp() {
           />
         )}
 
-        {mode === "pcb3d" && (
+        {!showHome && mode === "pcb3d" && (
           <PcbSandboxView
             components={components}
             telemetry={telemetry}
@@ -2376,7 +2441,7 @@ export function FluxBenchApp() {
           />
         )}
 
-        {mode === "mcp" && (
+        {!showHome && mode === "mcp" && (
           <McpStudioView
             presetId={presetId}
             components={components}
@@ -2397,7 +2462,7 @@ export function FluxBenchApp() {
           />
         )}
 
-        {mode === "academy" && (
+        {!showHome && mode === "academy" && (
           <KidsAcademyView
             activeProject={activeProject}
             components={components}
@@ -2457,7 +2522,7 @@ export function FluxBenchApp() {
           />
         )}
 
-        {telemetry.drcIssues.length > 0 && mode !== "academy" && (
+        {!showHome && telemetry.drcIssues.length > 0 && mode !== "academy" && (
           <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
