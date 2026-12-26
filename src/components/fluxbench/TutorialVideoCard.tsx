@@ -33,10 +33,19 @@ export function TutorialVideoCard({
 }: TutorialVideoCardProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [activeChapter, setActiveChapter] = useState(0);
+  const [hasStarted, setHasStarted] = useState(false);
   const isLight = theme === "light";
+
+  const startPlayback = () => {
+    setHasStarted(true);
+    const v = videoRef.current;
+    if (!v) return;
+    v.play().catch(() => {});
+  };
 
   const jumpTo = (idx: number, sec: number) => {
     setActiveChapter(idx);
+    setHasStarted(true);
     const v = videoRef.current;
     if (!v) return;
     v.currentTime = sec;
@@ -85,15 +94,19 @@ export function TutorialVideoCard({
       </div>
 
       {/* Responsive 16:9 video frame */}
-      <div className="relative bg-black aspect-video w-full">
+      <div className="relative bg-black aspect-video w-full overflow-hidden">
         <video
           ref={videoRef}
-          controls
+          controls={hasStarted}
           preload="metadata"
           playsInline
           poster="/videos/fluxbench-getting-started-poster.jpg"
+          onPlay={() => setHasStarted(true)}
+          onEnded={() => setHasStarted(false)}
           onTimeUpdate={handleTimeUpdate}
-          className="w-full h-full object-cover"
+          className={`w-full h-full object-cover transition duration-500 ${
+            hasStarted ? "scale-100 brightness-100" : "scale-[1.01] brightness-75"
+          }`}
         >
           <source src="/videos/fluxbench-getting-started.mp4" type="video/mp4" />
           <track
@@ -105,6 +118,38 @@ export function TutorialVideoCard({
           />
           Your browser does not support HTML5 video.
         </video>
+
+        {/* Shadowed scrim + large centered Play button before playback */}
+        {!hasStarted && (
+          <button
+            type="button"
+            onClick={startPlayback}
+            aria-label="Play FluxBench tutorial video"
+            className="group absolute inset-0 flex flex-col items-center justify-center gap-4 bg-gradient-to-t from-slate-950/80 via-slate-950/55 to-slate-950/45 backdrop-blur-[1.5px] transition hover:via-slate-950/45 cursor-pointer"
+          >
+            {/* Large glowing play circle */}
+            <span className="relative flex items-center justify-center">
+              <span className="absolute w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-cyan-400/25 blur-md animate-pulse" />
+              <span className="absolute w-20 h-20 sm:w-24 sm:h-24 rounded-full border-2 border-cyan-300/60 group-hover:scale-110 transition-transform duration-300" />
+              <span className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-cyan-500 group-hover:bg-cyan-400 text-slate-950 flex items-center justify-center shadow-2xl shadow-cyan-500/50 group-hover:scale-105 transition-all duration-200">
+                <Play className="w-9 h-9 sm:w-11 sm:h-11 fill-slate-950 translate-x-0.5" />
+              </span>
+            </span>
+
+            {/* Crisp video label pill */}
+            <span className="flex flex-col items-center gap-1 px-4 py-2 rounded-2xl bg-slate-950/80 border border-white/15 shadow-xl backdrop-blur">
+              <span className="text-sm sm:text-base font-extrabold text-white tracking-tight">
+                Play Tutorial Video{" "}
+                <span className="ml-1.5 font-mono text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
+                  1:36
+                </span>
+              </span>
+              <span className="text-[11px] sm:text-xs text-slate-300">
+                Water Analogy • Breadboard Basics • Wiring Your First LED
+              </span>
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Chapter jump pills */}
