@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { metric } from "@vercel/functions";
+import { hashPassword } from "@/lib/server/auth";
 import {
-  createSessionToken,
-  hashPassword,
-  SESSION_COOKIE_NAME,
-  sessionCookieOptions,
-} from "@/lib/server/auth";
+  generateVerificationToken,
+  resolveAppBaseUrl,
+  sendVerificationEmail,
+} from "@/lib/server/mail";
 import { getUsersCollection } from "@/lib/server/mongodb";
 
 export async function POST(req: NextRequest) {
@@ -39,6 +39,16 @@ export async function POST(req: NextRequest) {
     const existing = await users.findOne({ email });
     if (existing) {
       metric("auth.register", 1, { outcome: "conflict" });
+      if (existing.emailVerified === false) {
+        return NextResponse.json(
+          {
+            error: "This email is already registered but not confirmed yet. Check your inbox or click Resend Confirmation.",
+            needsVerification: true,
+            email,
+          },
+          { status: 409 }
+        );
+      }
       return NextResponse.json(
         { error: "An account with this email already exists. Try signing in instead." },
         { status: 409 }
@@ -46,27 +56,45 @@ export async function POST(req: NextRequest) {
     }
 
     const now = new Date();
-    const result = await users.insertOne({
+    const token = generateVerificationToken();
+    const insertRes = await users.insertOne({
       name,
       email,
       passwordHash: hashPassword(password),
       themePreference: null,
+      emailVerified: false,
+      verifyTokenHash: token.hash,
+      verifyTokenExpiresAt: token.expiresAt,
+      verifyLastSentAt: now,
       createdAt: now,
       updatedAt: now,
     });
 
-    const user = {
-      id: result.insertedId.toHexString(),
-      name,
-      email,
-      themePreference: null as "dark" | "light" | null,
-    };
-    const token = createSessionToken({ id: user.id, name: user.name, email: user.email });
+    const baseUrl = resolveAppBaseUrl(req.nextUrl.origin);
+    const confirmUrl = `${baseUrl}/api/auth/verify?token=${encodeURIComponent(token.raw)}`;
 
-    metric("auth.register", 1, { outcome: "success" });
-    const res = NextResponse.json({ user }, { status: 201 });
-    res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions());
-    return res;
+    try {
+      await sendVerificationEmail({ to: email, name, confirmUrl });
+    } catch (mailErr) {
+      // Roll back the unverified account so the user can retry cleanly
+      await users.deleteOne({ _id: insertRes.insertedId }).catch(() => {});
+      console.error("[auth/register] mail send failed:", mailErr instanceof Error ? mailErr.message : mailErr);
+      metric("auth.register", 1, { outcome: "mail_error" });
+      return NextResponse.json(
+        { error: "We couldn't send the confirmation email right now. Please try again in a moment." },
+        { status: 502 }
+      );
+    }
+
+    metric("auth.register", 1, { outcome: "pending_verification" });
+    return NextResponse.json(
+      {
+        pendingVerification: true,
+        email,
+        message: "We sent a confirmation link to your email! Click it to activate your account.",
+      },
+      { status: 201 }
+    );
   } catch (err: unknown) {
     const code = (err as { code?: number })?.code;
     if (code === 11000) {

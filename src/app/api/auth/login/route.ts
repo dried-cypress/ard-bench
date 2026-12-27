@@ -32,6 +32,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Legacy & demo accounts have emailVerified === undefined and remain allowed.
+    if (doc.emailVerified === false) {
+      metric("auth.login", 1, { outcome: "unverified" });
+      return NextResponse.json(
+        {
+          error: "Please confirm your email address before signing in. Check your inbox for the FluxBench link!",
+          needsVerification: true,
+          email: doc.email,
+        },
+        { status: 403 }
+      );
+    }
+
     const user = {
       id: doc._id.toHexString(),
       name: doc.name,

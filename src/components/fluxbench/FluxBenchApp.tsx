@@ -231,6 +231,20 @@ export function FluxBenchApp() {
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
+      const verified = params.get("verified");
+      if (verified === "1") {
+        setToast("Email confirmed! Welcome to FluxBench — you're signed in!");
+        window.setTimeout(() => setToast(null), 5000);
+        window.history.replaceState({}, "", window.location.pathname);
+      } else if (verified === "expired") {
+        setToast("Confirmation link expired or invalid. Sign in to resend a fresh link.");
+        window.setTimeout(() => setToast(null), 5500);
+        window.history.replaceState({}, "", window.location.pathname);
+      } else if (verified === "error") {
+        setToast("Could not confirm email right now. Please try again.");
+        window.setTimeout(() => setToast(null), 5000);
+        window.history.replaceState({}, "", window.location.pathname);
+      }
       const view = params.get("view");
       if (
         view === "breadboard" ||

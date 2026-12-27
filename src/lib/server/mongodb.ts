@@ -12,6 +12,11 @@ export interface UserDoc {
   email: string;
   passwordHash: string;
   themePreference?: "dark" | "light" | null;
+  /** Undefined on legacy/demo accounts = treated as verified */
+  emailVerified?: boolean;
+  verifyTokenHash?: string | null;
+  verifyTokenExpiresAt?: Date | null;
+  verifyLastSentAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -93,6 +98,9 @@ function ensureIndexes(db: Db): Promise<void> {
   if (!globalThis.__fluxbenchIndexesPromise) {
     globalThis.__fluxbenchIndexesPromise = Promise.all([
       db.collection("users").createIndex({ email: 1 }, { unique: true, name: "email_unique" }),
+      db
+        .collection("users")
+        .createIndex({ verifyTokenHash: 1 }, { sparse: true, name: "verifyTokenHash" }),
       db
         .collection("simulations")
         .createIndex({ userId: 1, updatedAt: -1 }, { name: "user_updated" }),
