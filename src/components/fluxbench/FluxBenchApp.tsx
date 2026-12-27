@@ -1115,13 +1115,9 @@ export function FluxBenchApp() {
             type="button"
             onClick={() => setShowHome(true)}
             title="Return to FluxBench Home"
-            className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-lg shrink-0 cursor-pointer transition hover:scale-105 ${
-              isKidsSurface
-                ? "bg-teal-500 text-white shadow-sm"
-                : "bg-cyan-500/15 border border-cyan-400/40 text-cyan-400"
-            }`}
+            className="w-9 h-9 rounded-xl shrink-0 cursor-pointer transition hover:scale-105 overflow-hidden shadow-md ring-1 ring-cyan-400/25"
           >
-            ∿
+            <img src="/logo.png" alt="FluxBench" className="w-full h-full object-cover" />
           </button>
           <div className="min-w-0">
             <div className="flex items-center gap-2">

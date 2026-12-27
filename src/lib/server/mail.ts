@@ -53,7 +53,7 @@ function buildVerificationEmailHtml(name: string, confirmUrl: string): string {
           <!-- Cheerful Header Banner -->
           <tr>
             <td style="background:linear-gradient(135deg,#0891b2 0%,#0d9488 55%,#0284c7 100%);padding:32px 28px;text-align:center;">
-              <div style="display:inline-block;width:54px;height:54px;line-height:54px;border-radius:16px;background:rgba(255,255,255,0.2);border:2px solid rgba(255,255,255,0.45);color:#ffffff;font-size:30px;font-weight:900;margin-bottom:12px;">∿</div>
+              <img src="https://www.fluxbench.org/logo.png" width="58" height="58" alt="FluxBench" style="display:inline-block;border-radius:14px;margin-bottom:12px;box-shadow:0 6px 18px rgba(0,0,0,0.22);" />
               <h1 style="margin:0;font-size:26px;line-height:1.2;font-weight:900;color:#ffffff;letter-spacing:-0.02em;">
                 Welcome to FluxBench! ⚡
               </h1>

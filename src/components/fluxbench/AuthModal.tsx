@@ -120,9 +120,11 @@ export function AuthModal({
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 flex items-center justify-center font-bold">
-                ∿
-              </span>
+              <img
+                src="/logo.png"
+                alt="FluxBench"
+                className="w-7 h-7 rounded-lg shadow-sm object-cover ring-1 ring-cyan-400/30"
+              />
               <h2 className="text-base font-bold">
                 {pendingEmail
                   ? "Check Your Inbox!"
