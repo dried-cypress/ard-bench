@@ -212,6 +212,7 @@ export function FluxBenchApp() {
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<"login" | "register">("login");
+  const [resetToken, setResetToken] = useState<string | null>(null);
   const [savedModalOpen, setSavedModalOpen] = useState(false);
   const [activeSimId, setActiveSimId] = useState<string | null>(null);
   const [activeSimName, setActiveSimName] = useState<string>("");
@@ -232,7 +233,12 @@ export function FluxBenchApp() {
     try {
       const params = new URLSearchParams(window.location.search);
       const verified = params.get("verified");
-      if (verified === "1") {
+      const urlResetToken = params.get("resetToken");
+      if (urlResetToken) {
+        setResetToken(urlResetToken);
+        setAuthModalOpen(true);
+        window.history.replaceState({}, "", window.location.pathname);
+      } else if (verified === "1") {
         setToast("Email confirmed! Welcome to FluxBench — you're signed in!");
         window.setTimeout(() => setToast(null), 5000);
         window.history.replaceState({}, "", window.location.pathname);
@@ -1052,7 +1058,12 @@ export function FluxBenchApp() {
       <AuthModal
         open={authModalOpen}
         initialTab={authModalTab}
-        onClose={() => setAuthModalOpen(false)}
+        resetToken={resetToken}
+        onClearResetToken={() => setResetToken(null)}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setResetToken(null);
+        }}
         onAuthenticated={(user) => {
           handleAuthSuccess(user);
           flashToast(`Welcome, ${user.name}!`);

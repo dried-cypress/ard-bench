@@ -17,6 +17,9 @@ export interface UserDoc {
   verifyTokenHash?: string | null;
   verifyTokenExpiresAt?: Date | null;
   verifyLastSentAt?: Date | null;
+  resetTokenHash?: string | null;
+  resetTokenExpiresAt?: Date | null;
+  resetLastSentAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -101,6 +104,9 @@ function ensureIndexes(db: Db): Promise<void> {
       db
         .collection("users")
         .createIndex({ verifyTokenHash: 1 }, { sparse: true, name: "verifyTokenHash" }),
+      db
+        .collection("users")
+        .createIndex({ resetTokenHash: 1 }, { sparse: true, name: "resetTokenHash" }),
       db
         .collection("simulations")
         .createIndex({ userId: 1, updatedAt: -1 }, { name: "user_updated" }),
