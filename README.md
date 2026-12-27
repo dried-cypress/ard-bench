@@ -2,7 +2,7 @@
 
 **FluxBench** is a modern, browser-based electronics & circuit simulation studio built with Next.js 15, React 19, TypeScript, Tailwind CSS v4, and MongoDB. It combines a real **Modified Nodal Analysis (MNA)** physics engine, **56+ interactive electronic components**, an expandable breadboard with auto-plugging tie-points, live C++ / MicroPython execution, a Virtual Handheld Multimeter, Thermal & Bode Analysis, **21 hands-on Kids Academy courses**, and a full **Model Context Protocol (MCP) v2.0** server so AI agents can design, SPICE-verify, and save circuits directly into your cloud library.
 
-> **Live Demo:** https://fluxbench-silk.vercel.app
+> **Live Demo:** https://www.fluxbench.org
 
 ### Try the Public Demo Login (No Email Confirmation Required)
 

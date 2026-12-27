@@ -129,7 +129,7 @@ export function McpStudioView({
     () =>
       typeof window !== "undefined"
         ? `${window.location.origin}/api/mcp`
-        : "https://fluxbench-silk.vercel.app/api/mcp",
+        : "https://www.fluxbench.org/api/mcp",
     []
   );
 
