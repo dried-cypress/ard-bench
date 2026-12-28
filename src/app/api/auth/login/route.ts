@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
       email: doc.email,
       themePreference: doc.themePreference ?? null,
     };
-    const token = createSessionToken({ id: user.id, name: user.name, email: user.email });
+    const token = createSessionToken({ id: user.id, name: user.name, email: user.email }, doc.sessionVersion);
 
     metric("auth.login", 1, { outcome: "success" });
     const res = NextResponse.json({ user });

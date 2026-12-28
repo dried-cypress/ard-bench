@@ -6,6 +6,7 @@ import {
   getSimulationsCollection,
   getUsersCollection,
 } from "@/lib/server/mongodb";
+import { DeleteUserButton } from "./DeleteUserButton";
 import { ACADEMY_CURRICULUM } from "@/lib/sim/academyCurriculum";
 import { CIRCUIT_PRESETS } from "@/lib/sim/presets";
 
@@ -46,7 +47,7 @@ export default async function AdminPage() {
         <table className="w-full text-sm text-left">
           <thead className="text-slate-400">
             <tr>
-              {["Name", "Email", "Joined", "Last login", "Circuits", "Learning Academy"].map((h) => (
+              {["Name", "Email", "Joined", "Last login", "Circuits", "Learning Academy", ""].map((h) => (
                 <th key={h} className="py-2 pr-4 font-medium">{h}</th>
               ))}
             </tr>
@@ -81,6 +82,7 @@ export default async function AdminPage() {
                       </details>
                     )}
                   </td>
+                  <td className="py-2">{id !== session.id && <DeleteUserButton id={id} email={u.email} />}</td>
                 </tr>
               );
             })}

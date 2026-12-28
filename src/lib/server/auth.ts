@@ -1,5 +1,7 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
+import { ObjectId } from "mongodb";
+import { getUsersCollection } from "./mongodb";
 
 export const SESSION_COOKIE_NAME = "ardbench_session";
 const SESSION_TTL_SEC = 60 * 60 * 24 * 14; // 14 days
@@ -12,6 +14,7 @@ export interface SessionUser {
 
 interface SessionPayload extends SessionUser {
   exp: number;
+  v?: number;
 }
 
 function getAuthSecret(): string {
@@ -38,9 +41,10 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(derivedBuf, expectedBuf);
 }
 
-export function createSessionToken(user: SessionUser): string {
+export function createSessionToken(user: SessionUser, version = 0): string {
   const payload: SessionPayload = {
     ...user,
+    v: version,
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SEC,
   };
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -51,7 +55,7 @@ export function createSessionToken(user: SessionUser): string {
   return `${encoded}.${sig}`;
 }
 
-export function verifySessionToken(token: string | undefined): SessionUser | null {
+export function verifySessionToken(token: string | undefined): (SessionUser & { v: number }) | null {
   if (!token) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
@@ -75,16 +79,21 @@ export function verifySessionToken(token: string | undefined): SessionUser | nul
     if (!payload?.id || !payload?.email || !payload?.exp) return null;
     if (payload.exp < Math.floor(Date.now() / 1000)) return null;
 
-    return { id: payload.id, name: payload.name, email: payload.email };
+    return { id: payload.id, name: payload.name, email: payload.email, v: payload.v ?? 0 };
   } catch {
     return null;
   }
 }
 
+/** A signed cookie is not enough: the account must still exist and the password be unchanged. */
 export async function getSessionUser(): Promise<SessionUser | null> {
   const store = await cookies();
-  const token = store.get(SESSION_COOKIE_NAME)?.value;
-  return verifySessionToken(token);
+  const claims = verifySessionToken(store.get(SESSION_COOKIE_NAME)?.value);
+  if (!claims || !ObjectId.isValid(claims.id)) return null;
+  const users = await getUsersCollection();
+  const doc = await users.findOne({ _id: new ObjectId(claims.id) });
+  if (!doc || (doc.sessionVersion ?? 0) !== claims.v) return null;
+  return { id: claims.id, name: doc.name, email: doc.email };
 }
 
 export function sessionCookieOptions() {

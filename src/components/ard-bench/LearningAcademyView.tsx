@@ -57,6 +57,7 @@ interface LearningAcademyViewProps {
   onLoadFinishedPreset: (presetId: string) => void;
   /** Signed-in user to record progress for; null when nothing should be recorded */
   progressUserId: string | null;
+  lightMode: boolean;
   onAddBlueprintComponent: (blueprint: CircuitComponent) => void;
   onAddGenericKind: (kind: ComponentKind) => void;
   onApplyStepHelper: (
@@ -127,6 +128,7 @@ export function LearningAcademyView({
   onStartBlankQuest,
   onLoadFinishedPreset,
   progressUserId,
+  lightMode,
   onAddBlueprintComponent,
   onAddGenericKind,
   onApplyStepHelper,
@@ -444,7 +446,7 @@ export function LearningAcademyView({
   );
 
   return (
-    <div className="space-y-4 text-slate-900">
+    <div className="academy space-y-4 text-slate-900">
       {/* Quest Header Bar */}
       <div className="rounded-2xl bg-white border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
         <div className="flex items-center gap-3">
@@ -1030,7 +1032,7 @@ export function LearningAcademyView({
               showThermal={isThermalQuest}
               showVoltages={false}
               showProbes={true}
-              kidsTheme={true}
+              kidsTheme={lightMode}
               wireMode={wireMode}
               orthogonalWires={orthogonalWires}
               activeWireColor={activeWireColor}

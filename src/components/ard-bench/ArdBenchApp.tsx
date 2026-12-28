@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Activity,
   BookOpen,
-  Cloud,
+  Save,
   Cpu,
   Download,
   Eraser,
@@ -54,10 +54,7 @@ import { ComponentThumbnail } from "./ComponentThumbnail";
 import { LearningAcademyView } from "./LearningAcademyView";
 import { MultimeterPanel } from "./MultimeterPanel";
 import { OscilloscopeDock } from "./OscilloscopeDock";
-import {
-  SavedSimulationsModal,
-  type SavedSimulationItem,
-} from "./SavedSimulationsModal";
+import { SaveDialog, type SavedSimulationItem } from "./SaveDialog";
 import { SchematicCodeView } from "./SchematicCodeView";
 import { ThemeOnboardingModal } from "./ThemeOnboardingModal";
 import { WelcomeHomeView } from "./WelcomeHomeView";
@@ -313,7 +310,7 @@ export function ArdBenchApp() {
       .catch(() => {});
   }, [handleAuthSuccess]);
 
-  const [isSimulating, setIsSimulating] = useState(true);
+  const [isSimulating, setIsSimulating] = useState(false);
   const [simSpeed, setSimSpeed] = useState(1.0);
   const [simClockSec, setSimClockSec] = useState(0);
   const [showCurrentFlow, setShowCurrentFlow] = useState(true);
@@ -399,7 +396,6 @@ export function ArdBenchApp() {
     setActiveSimName("");
     setPast([]);
     setFuture([]);
-    setIsSimulating(true);
     setEnv((e) => ({
       ...e,
       beamBlocked: false,
@@ -717,6 +713,13 @@ export function ArdBenchApp() {
     flashToast(`Added ${item.label}`);
   };
 
+  /** Red for wires starting on a positive pin or rail, black for negative, else the chosen swatch. */
+  const wireColorFor = (pin: string) => {
+    if (/^(RAIL_\w*POS|\+|VCC|3V3|5V|VIN|VBAT|VBUS|OUT\+|IN\+)(@|$)/i.test(pin)) return "#ef4444";
+    if (/^(RAIL_\w*NEG|-|−|GND|OUT-|IN-)(@|$)/i.test(pin)) return "#111827";
+    return activeWireColor;
+  };
+
   const handleConnectPins = (
     from: { compId: string; pin: string },
     to: { compId: string; pin: string },
@@ -729,7 +732,7 @@ export function ArdBenchApp() {
       fromPin: from.pin,
       toComp: to.compId,
       toPin: to.pin,
-      color: activeWireColor,
+      color: wireColorFor(from.pin),
       waypoints,
     };
     setWires((prev) => [...prev, newWire]);
@@ -920,7 +923,6 @@ export function ArdBenchApp() {
   const handlePlaceDropZone = (compId: string) => {
     pushHistory();
     setComponents((prev) => prev.map((c) => (c.id === compId ? { ...c, placed: true } : c)));
-    setIsSimulating(true);
     flashToast("Component snapped into Row 14!");
   };
 
@@ -946,7 +948,6 @@ export function ArdBenchApp() {
     if (sim.env) {
       setEnv((prev) => ({ ...prev, ...sim.env }));
     }
-    if (sim.mode) setMode(sim.mode);
     setActiveSimId(sim.id);
     setActiveSimName(sim.name);
     setSelectedId(null);
@@ -954,9 +955,29 @@ export function ArdBenchApp() {
     flashToast(`Loaded "${sim.name}" from MongoDB`);
   };
 
-  const isAcademySurface = !showHome && mode === "academy";
+  const [savedSims, setSavedSims] = useState<SavedSimulationItem[]>([]);
+  const refreshSaved = useCallback(() => {
+    fetch("/api/simulations")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setSavedSims(d?.simulations ?? []))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (authUser) refreshSaved();
+    else setSavedSims([]);
+  }, [authUser, refreshSaved]);
+
+  // Leaving the page (e.g. to the profile) would lose unsaved edits, so ask first
+  useEffect(() => {
+    if (past.length === 0) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [past.length]);
+
+  const isAcademySurface = !showHome && mode === "academy" && theme === "light";
   const isLightMode = theme === "light";
-  const isBrightHeader = isAcademySurface || isLightMode;
+  const isBrightHeader = isLightMode;
   const filteredPalette = PALETTE_ITEMS.filter((p) => {
     const catMatch = paletteCat === "All" || p.category === paletteCat;
     const textMatch =
@@ -997,33 +1018,23 @@ export function ArdBenchApp() {
       />
 
       {/* MongoDB Cloud Simulations Library Modal */}
-      <SavedSimulationsModal
-        open={savedModalOpen}
-        user={authUser}
+      <SaveDialog
+        open={savedModalOpen && Boolean(authUser)}
         activeSimId={activeSimId}
-        activeSimName={activeSimName || activeProject.name}
-        currentMode={mode}
-        currentPresetId={presetId}
-        components={components}
-        wires={wires}
-        firmwareCpp={firmwareCpp}
-        firmwarePython={firmwarePython}
-        env={env}
+        defaultName={activeSimName || activeProject.name}
+        circuit={{ mode, presetId, components, wires, firmwareCpp, firmwarePython, env }}
         onClose={() => setSavedModalOpen(false)}
-        onRequireAuth={() => {
-          setSavedModalOpen(false);
-          setAuthModalTab("login");
-          setAuthModalOpen(true);
-        }}
         onSaved={(id, name) => {
           setActiveSimId(id);
           setActiveSimName(name);
-          flashToast(`Saved "${name}" to MongoDB`);
+          refreshSaved();
+          flashToast(`Saved "${name}"`);
         }}
-        onLoadSimulation={handleLoadSavedSimulation}
-        onDeletedActive={() => {
+        onDeleted={() => {
           setActiveSimId(null);
           setActiveSimName("");
+          refreshSaved();
+          flashToast("Saved circuit deleted");
         }}
       />
 
@@ -1058,19 +1069,6 @@ export function ArdBenchApp() {
                 v2.0
               </span>
             </div>
-            <select
-              value={presetId}
-              onChange={(e) => selectPreset(e.target.value)}
-              className={`text-xs truncate max-w-[190px] sm:max-w-[230px] bg-transparent focus:outline-none cursor-pointer ${
-                isAcademySurface ? "text-slate-600" : "text-slate-400"
-              }`}
-            >
-              {CIRCUIT_PRESETS.map((p) => (
-                <option key={p.id} value={p.id} className="bg-[#161a23] text-slate-100">
-                  {p.name}
-                </option>
-              ))}
-            </select>
           </div>
         </div>
 
@@ -1145,18 +1143,20 @@ export function ArdBenchApp() {
             <span>{isLightMode ? "Dark" : "Light"}</span>
           </button>
 
-          <button
-            onClick={() => setSavedModalOpen(true)}
-            title="Save or Load Simulations in MongoDB"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer ${
-              isAcademySurface
-                ? "bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800"
-                : "bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/40 text-emerald-300"
-            }`}
-          >
-            <Cloud className="w-3.5 h-3.5" />
-            <span>{activeSimName ? "Cloud Saved" : "Save / Cloud"}</span>
-          </button>
+          {authUser && (
+            <button
+              onClick={() => setSavedModalOpen(true)}
+              title="Save circuit"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer ${
+                isAcademySurface
+                  ? "bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800"
+                  : "bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/40 text-emerald-300"
+              }`}
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Save</span>
+            </button>
+          )}
 
           {authUser ? (
             <div
@@ -1167,7 +1167,7 @@ export function ArdBenchApp() {
               }`}
             >
               <UserIcon className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span className="font-semibold max-w-[90px] truncate">{authUser.name}</span>
+              <a href="/profile" title="Your profile" className="font-semibold max-w-[90px] truncate hover:underline">{authUser.name}</a>
               <button
                 onClick={handleSignOut}
                 title="Sign Out"
@@ -1206,6 +1206,34 @@ export function ArdBenchApp() {
       <main className="max-w-[1480px] mx-auto p-3 sm:p-5 space-y-4">
         {!showHome && (mode === "breadboard" || mode === "schematic") && (
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {mode === "breadboard" ? (
+              <select
+                aria-label="Circuit"
+                value={activeSimId ? `saved:${activeSimId}` : presetId}
+                onChange={(e) => {
+                  const saved = savedSims.find((s) => `saved:${s.id}` === e.target.value);
+                  if (saved) handleLoadSavedSimulation(saved);
+                  else selectPreset(e.target.value);
+                }}
+                className="max-w-[260px] rounded-xl border border-[#262c3a] bg-[#171c28] px-2 py-1.5 cursor-pointer"
+              >
+                {authUser && (
+                  <optgroup label="Saved">
+                    {savedSims.length === 0 && <option disabled>Nothing saved yet</option>}
+                    {savedSims.map((s) => (
+                      <option key={s.id} value={`saved:${s.id}`}>{s.name}</option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Examples">
+                  {CIRCUIT_PRESETS.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </optgroup>
+              </select>
+            ) : (
+              <span className="font-semibold mr-2">{activeSimName || activeProject.name}</span>
+            )}
             <button
               onClick={() => setIsSimulating((s) => !s)}
               title="Play/Pause (Space)"
@@ -2279,6 +2307,7 @@ export function ArdBenchApp() {
 
         {!showHome && mode === "academy" && (
           <LearningAcademyView
+            lightMode={isLightMode}
             progressUserId={questActive ? authUser?.id ?? null : null}
             activeProject={activeProject}
             components={components}

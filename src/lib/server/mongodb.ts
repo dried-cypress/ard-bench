@@ -14,6 +14,8 @@ export interface UserDoc {
   themePreference?: "dark" | "light" | null;
   /** Set only by scripts/make-admin.mjs, never through the web API */
   role?: "admin";
+  /** Bumped on password change to sign out other sessions */
+  sessionVersion?: number;
   lastLoginAt?: Date;
   createdAt: Date;
   updatedAt: Date;
