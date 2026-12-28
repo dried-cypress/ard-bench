@@ -15,7 +15,7 @@ export const TUTORIAL_CHAPTERS: VideoChapter[] = [
   { timeSec: 33, label: "Inside a Breadboard", badge: "0:33" },
   { timeSec: 48, label: "Why You Must Wire", badge: "0:48" },
   { timeSec: 65, label: "Light Your First LED", badge: "1:05" },
-  { timeSec: 86, label: "Kids Academy Quests", badge: "1:26" },
+  { timeSec: 86, label: "Learning Academy Quests", badge: "1:26" },
 ];
 
 interface TutorialVideoCardProps {

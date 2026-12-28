@@ -797,7 +797,7 @@ export function BreadboardCanvas({
             );
           })}
 
-        {/* Optional Visual Step Guide Ghost Targets (Kids Academy Build-Along) */}
+        {/* Optional Visual Step Guide Ghost Targets (Learning Academy Build-Along) */}
         {guideGhosts.map((g) => (
           <g
             key={`ghost-${g.id}`}
@@ -1854,6 +1854,10 @@ export function BreadboardCanvas({
                   strokeLinecap="round"
                   opacity="0.45"
                 />
+              )}
+              {/* light edge so black wires show on dark boards */}
+              {w.color === "#111827" && !showThermal && (
+                <path d={pathD} fill="none" stroke="#cbd5e1" strokeWidth={isWireSelected ? 6 : 5} strokeLinecap="round" />
               )}
               <path
                 d={pathD}

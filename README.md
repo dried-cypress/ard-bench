@@ -1,6 +1,6 @@
 # FluxBench — Next-Gen Circuit Simulation Studio
 
-**FluxBench** is a modern, browser-based electronics & circuit simulation studio built with Next.js 15, React 19, TypeScript, Tailwind CSS v4, and MongoDB. It combines a real **Modified Nodal Analysis (MNA)** physics engine, **56+ interactive electronic components**, an expandable breadboard with auto-plugging tie-points, live C++ / MicroPython execution, a Virtual Handheld Multimeter, Thermal & Bode Analysis, **21 hands-on Kids Academy courses**, and a full **Model Context Protocol (MCP) v2.0** server so AI agents can design, SPICE-verify, and save circuits directly into your cloud library.
+**FluxBench** is a modern, browser-based electronics & circuit simulation studio built with Next.js 15, React 19, TypeScript, Tailwind CSS v4, and MongoDB. It combines a real **Modified Nodal Analysis (MNA)** physics engine, **56+ interactive electronic components**, an expandable breadboard with auto-plugging tie-points, live C++ / MicroPython execution, a Virtual Handheld Multimeter, Thermal & Bode Analysis, **21 hands-on Learning Academy courses**, and a full **Model Context Protocol (MCP) v2.0** server so AI agents can design, SPICE-verify, and save circuits directly into your cloud library.
 
 > **Live Demo:** https://www.fluxbench.org
 
@@ -24,16 +24,13 @@ You can register your own account instantly (no email verification needed) or us
 ![FluxBench Light Mode and Oscilloscope](docs/screenshots/02-breadboard-light-scope.png)
 
 ### 3. Thermal Heatmap, AC Bode Plot, Monte Carlo Sweep & Virtual Bench PSU
-![FluxBench Thermal and Analysis Lab](docs/screenshots/03-thermal-analysis-lab.png)
 
-### 4. Kids Academy — 21 Hands-On Build-From-Scratch Courses
-![FluxBench Kids Academy 21 Courses Hub](docs/screenshots/04-kids-academy-hub.png)
+### 4. Learning Academy — 21 Hands-On Build-From-Scratch Courses
+![FluxBench Learning Academy 21 Courses Hub](docs/screenshots/04-kids-academy-hub.png)
 
 ### 5. Step-by-Step Guided Build Coach (Solar Panel Sunbeam Quest)
 ![FluxBench Solar Guided Course](docs/screenshots/05-solar-guided-course.png)
 
-### 6. AI / MCP Studio (8-Tool HTTP MCP Server, SHA-256 API Keys & Copy-Paste Agent Setup Prompt)
-![FluxBench AI MCP Studio](docs/screenshots/06-ai-mcp-studio.png)
 
 ---
 
@@ -53,16 +50,13 @@ You can register your own account instantly (no email verification needed) or us
 - **Live Firmware Interpreter:** Edit Arduino C++ or MicroPython in **Schematic & Code** (`analogWrite`, `delay`, `tone`, `digitalWrite`, sensor thresholds, `lcd.print`) and watch the simulated hardware respond immediately.
 - **Dark Studio & Light Lab Modes:** Instant toolbar switch + first-sign-in default theme picker synced to MongoDB.
 
-### FluxBench Kids Academy (21 Hands-On Courses)
+### FluxBench Learning Academy (21 Hands-On Courses)
 Every course starts at **0%** on a clean breadboard with full interactive simulator powers (add, drag, rotate, wire, delete), plain-English **How & Why** step coaching, dashed placement hints, live auto-checking, and interactive playground controls:
 - **Solar & Clean Energy:** Solar Sunbeam Garden Light, Solar Supercapacitor Power Bank
 - **Automotive & Timing:** Car Headlight Timed Delay, 12V Race Car Horn & Fuse, 12V Car-to-5V USB Buck Charger
 - **Sensors, Sound & Robotics:** Laser Tripwire Alarm, Musical Banana Piano, Clap-On Bedroom Lamp, PIR Motion Spy Detector, Joystick Robot Arm Servo, Ultrasonic Parking Radar, Smart Plant Buddy
 - **Displays, Logic & Classic ICs:** DIY City Traffic Light, Pocket Coin-Cell Flashlight, NeoPixel Rainbow Party Ring, NE555 Strobe Beacon (No Code!), Two-Key Secret Vault (AND Gate), Electromagnetic Relay Doorbell, LED Matrix Emoji Billboard, Motor Heat Detective, ESP32 OLED Wave Lab
 
-### AI / MCP v2.0 Connector (`/api/mcp`)
-- Streamable HTTP JSON-RPC 2.0 MCP server exposing **8 real tools**: `list_components`, `list_templates`, `run_spice_check`, `read_oscilloscope`, `propose_prototype_patch`, `save_circuit`, `list_my_simulations`, and `get_simulation`.
-- Create personal **SHA-256 hashed API keys** (`fbk_live_…`) inside the **AI / MCP** tab and copy the **One-Click Full Agent Setup Prompt** straight into Claude Desktop, Cursor, Antigravity, or Windsurf.
 
 ---
 
@@ -100,6 +94,6 @@ Open [http://localhost:3000](http://localhost:3000).
 ## Tech Stack
 - **Framework:** Next.js 15 (App Router), React 19, TypeScript 5.8
 - **Styling:** Tailwind CSS v4, Lucide Icons, Custom SVG Interactive Canvas & HTML5 Canvas Oscilloscope
-- **Database & Auth:** MongoDB (`users`, `simulations`, `api_keys`), Node `crypto.scryptSync` + HMAC-SHA256 HttpOnly sessions, SHA-256 hashed MCP API keys
+- **Database & Auth:** MongoDB (`users`, `simulations`), Node `crypto.scryptSync` + HMAC-SHA256 HttpOnly sessions, SHA-256 hashed MCP API keys
 - **Audio & Narration:** Web Audio API synthesizer (tones, siren, relay click, continuity beep, dual-tone car horn) + ElevenLabs narrated beginner guide chapters
 - **Deployment & Observability:** Vercel + `@vercel/functions` Custom Metrics

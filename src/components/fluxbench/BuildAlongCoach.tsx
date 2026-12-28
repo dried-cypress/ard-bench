@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Circle, Sparkles, Volume2, VolumeX, X } from "lucide-react";
+import React, { useEffect, useMemo, useRef } from "react";
+import { CheckCircle2, Circle, Sparkles, X } from "lucide-react";
 import { playStepSuccessChime } from "@/lib/sim/audio";
-import type { GuideChapterId } from "@/lib/sim/knowledge";
 import { isBatteryOrSource } from "@/lib/sim/solver";
 import type { CircuitComponent, CircuitWire, ComponentKind, SimTelemetry } from "@/lib/sim/types";
 
@@ -14,7 +13,6 @@ interface BuildAlongCoachProps {
   soundEnabled: boolean;
   onClearBoard: () => void;
   onQuickAdd: (kind: ComponentKind) => void;
-  onOpenGuide: (chapter: GuideChapterId) => void;
   onClose: () => void;
 }
 
@@ -25,11 +23,8 @@ export function BuildAlongCoach({
   soundEnabled,
   onClearBoard,
   onQuickAdd,
-  onOpenGuide,
   onClose,
 }: BuildAlongCoachProps) {
-  const [playingAudio, setPlayingAudio] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const prevDoneCountRef = useRef<number>(0);
 
   const steps = useMemo(() => {
@@ -59,8 +54,6 @@ export function BuildAlongCoach({
         title: "Add a Battery or Power Supply",
         hint: "Drop a 9V, 4×AA, or Bench PSU to give electrons voltage pressure.",
         done: hasPower,
-        audioSrc: "/audio/guide/02-power.mp3",
-        chapter: "power" as GuideChapterId,
         quickAction: !hasPower ? { label: "+ Add 9V Battery", kind: "battery_9v" as ComponentKind } : null,
       },
       {
@@ -68,8 +61,6 @@ export function BuildAlongCoach({
         title: "Wire Battery to Breadboard Rails",
         hint: "Click the red + terminal on your battery, then click a top Red + breadboard rail socket (and − to Blue − rail).",
         done: hasPowerWireToBoard || ledLitSafely,
-        audioSrc: "/audio/guide/01-breadboard.mp3",
-        chapter: "breadboard" as GuideChapterId,
         quickAction: null,
       },
       {
@@ -77,8 +68,6 @@ export function BuildAlongCoach({
         title: "Seat a 330Ω Resistor & LED on the Board",
         hint: "Place both a Resistor and an LED onto the numbered breadboard columns so their pins auto-plug!",
         done: hasResistor && hasLed,
-        audioSrc: "/audio/guide/03-resistors.mp3",
-        chapter: "resistors" as GuideChapterId,
         quickAction: !hasResistor
           ? { label: "+ Add 330Ω Resistor", kind: "resistor" as ComponentKind }
           : !hasLed
@@ -90,8 +79,6 @@ export function BuildAlongCoach({
         title: "Complete the Loop & Light Up Safely!",
         hint: "Wire from Red + rail → Resistor → LED + → LED − → Blue − rail so current flows safely (~15-20 mA, no smoke!).",
         done: ledLitSafely,
-        audioSrc: "/audio/guide/04-leds.mp3",
-        chapter: "leds" as GuideChapterId,
         quickAction: null,
       },
     ];
@@ -106,32 +93,6 @@ export function BuildAlongCoach({
     }
     prevDoneCountRef.current = doneCount;
   }, [doneCount, soundEnabled]);
-
-  useEffect(() => {
-    return () => {
-      audioRef.current?.pause();
-    };
-  }, []);
-
-  const toggleVoice = () => {
-    if (!audioRef.current) {
-      audioRef.current = new Audio(activeStep.audioSrc);
-      audioRef.current.onended = () => setPlayingAudio(false);
-    }
-    if (playingAudio) {
-      audioRef.current.pause();
-      setPlayingAudio(false);
-      return;
-    }
-    if (!audioRef.current.src.endsWith(activeStep.audioSrc)) {
-      audioRef.current.src = activeStep.audioSrc;
-    }
-    audioRef.current
-      .play()
-      .then(() => setPlayingAudio(true))
-      .catch(() => setPlayingAudio(false));
-  };
-
   return (
     <div className="rounded-2xl bg-gradient-to-br from-[#141927] to-[#111520] border border-violet-500/45 p-3.5 shadow-xl space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -142,17 +103,6 @@ export function BuildAlongCoach({
           </span>
         </div>
         <div className="flex items-center gap-1.5 text-[11px]">
-          <button
-            onClick={toggleVoice}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-semibold cursor-pointer ${
-              playingAudio
-                ? "bg-violet-500 text-white border-violet-400"
-                : "bg-violet-500/15 hover:bg-violet-500/25 text-violet-200 border-violet-400/40"
-            }`}
-          >
-            {playingAudio ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
-            <span>{playingAudio ? "Stop Voice" : "Play Step Voice"}</span>
-          </button>
           <button
             onClick={onClearBoard}
             className="px-2 py-1 rounded-lg bg-[#1a2133] hover:bg-[#232d45] text-slate-300 border border-[#2c3650] cursor-pointer"
@@ -211,14 +161,6 @@ export function BuildAlongCoach({
                     className="px-2 py-0.5 rounded-md bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 text-[10px] font-semibold cursor-pointer"
                   >
                     {s.quickAction.label}
-                  </button>
-                )}
-                {isCurrent && (
-                  <button
-                    onClick={() => onOpenGuide(s.chapter)}
-                    className="text-[10px] text-violet-300 hover:underline cursor-pointer"
-                  >
-                    See Visual →
                   </button>
                 )}
               </div>

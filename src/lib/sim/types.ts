@@ -1,9 +1,6 @@
 export type AppMode =
   | "breadboard"
   | "schematic"
-  | "analysis"
-  | "pcb3d"
-  | "mcp"
   | "academy";
 
 export type ComponentKind =
@@ -214,7 +211,7 @@ export interface CircuitProject {
   id: string;
   name: string;
   subtitle: string;
-  category: "pro" | "kids" | "mcp";
+  category: "pro" | "kids";
   difficulty?: "Starter" | "Beginner" | "Intermediate" | "Pro";
   durationMin?: number;
   tags: string[];

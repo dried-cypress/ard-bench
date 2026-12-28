@@ -80,7 +80,7 @@ function buildVerificationEmailHtml(name: string, confirmUrl: string): string {
                 Hi ${safeName}! 👋
               </p>
               <p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#334155;">
-                One quick click to confirm your email and unlock cloud saves, Dark &amp; Light lab themes, <strong>21 hands-on Kids Academy quests</strong>, and your AI circuit builder!
+                One quick click to confirm your email and unlock cloud saves, Dark &amp; Light lab themes, <strong>21 hands-on Learning Academy quests</strong>, and your AI circuit builder!
               </p>
 
               <!-- Big Friendly CTA Button -->

@@ -4,8 +4,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Activity,
   BookOpen,
-  Bot,
-  Box,
   Cloud,
   Cpu,
   Download,
@@ -13,7 +11,6 @@ import {
   Flame,
   Gauge,
   GraduationCap,
-  HelpCircle,
   Home,
   LogIn,
   LogOut,
@@ -40,7 +37,7 @@ import {
 import { playCarHorn, playRelayClick, playSirenPulse } from "@/lib/sim/audio";
 import { canAutoPlugIntoBreadboard, snapComponentToBreadboard } from "@/lib/sim/breadboard";
 import { evaluateFirmwareCode } from "@/lib/sim/codeRunner";
-import { COMPONENT_KNOWLEDGE, type GuideChapterId } from "@/lib/sim/knowledge";
+import { COMPONENT_KNOWLEDGE } from "@/lib/sim/knowledge";
 import { CIRCUIT_PRESETS } from "@/lib/sim/presets";
 import { isBatteryOrSource, runCircuitSimulation } from "@/lib/sim/solver";
 import type {
@@ -50,17 +47,13 @@ import type {
   ComponentKind,
   EnvironmentState,
 } from "@/lib/sim/types";
-import { AnalysisLabView } from "./AnalysisLabView";
 import { AuthModal, type AuthUser } from "./AuthModal";
 import { BreadboardCanvas } from "./BreadboardCanvas";
 import { BuildAlongCoach } from "./BuildAlongCoach";
 import { ComponentThumbnail } from "./ComponentThumbnail";
-import { InteractiveGuideModal } from "./InteractiveGuideModal";
-import { KidsAcademyView } from "./KidsAcademyView";
-import { McpStudioView } from "./McpStudioView";
+import { LearningAcademyView } from "./LearningAcademyView";
 import { MultimeterPanel } from "./MultimeterPanel";
 import { OscilloscopeDock } from "./OscilloscopeDock";
-import { PcbSandboxView } from "./PcbSandboxView";
 import {
   SavedSimulationsModal,
   type SavedSimulationItem,
@@ -152,12 +145,18 @@ const PALETTE_ITEMS: PaletteItem[] = [
 ];
 
 const WIRE_COLORS = [
+  { name: "Red (+)", hex: "#ef4444" },
+  { name: "Black (−)", hex: "#111827" },
+  { name: "Blue (−)", hex: "#3b82f6" },
+  { name: "Yellow", hex: "#facc15" },
+  { name: "Orange", hex: "#f97316" },
+  { name: "Green", hex: "#10b981" },
   { name: "Cyan", hex: "#22d3ee" },
-  { name: "Red (+V)", hex: "#ef4444" },
-  { name: "Ground", hex: "#475569" },
-  { name: "Amber", hex: "#f59e0b" },
-  { name: "Emerald", hex: "#10b981" },
   { name: "Violet", hex: "#8b5cf6" },
+  { name: "Pink", hex: "#ec4899" },
+  { name: "Brown", hex: "#92400e" },
+  { name: "Grey", hex: "#94a3b8" },
+  { name: "White", hex: "#f8fafc" },
 ];
 
 interface HistorySnapshot {
@@ -255,9 +254,6 @@ export function FluxBenchApp() {
       if (
         view === "breadboard" ||
         view === "schematic" ||
-        view === "analysis" ||
-        view === "pcb3d" ||
-        view === "mcp" ||
         view === "academy"
       ) {
         setMode(view);
@@ -337,22 +333,6 @@ export function FluxBenchApp() {
       .catch(() => {});
   }, [handleAuthSuccess]);
 
-  // Interactive Beginner Guide Modal (with ElevenLabs voiceover)
-  const [guideOpen, setGuideOpen] = useState(false);
-  const [guideChapter, setGuideChapter] = useState<GuideChapterId>("breadboard");
-  const [guideFocusKind, setGuideFocusKind] = useState<ComponentKind | null>(null);
-
-  const openGuide = (chapter: GuideChapterId = "breadboard", focusKind: ComponentKind | null = null) => {
-    setGuideChapter(chapter);
-    setGuideFocusKind(focusKind);
-    setGuideOpen(true);
-  };
-
-  const openComponentGuide = (kind: ComponentKind) => {
-    const info = COMPONENT_KNOWLEDGE[kind];
-    openGuide(info?.guideChapter ?? "breadboard", kind);
-  };
-
   const [isSimulating, setIsSimulating] = useState(true);
   const [simSpeed, setSimSpeed] = useState(1.0);
   const [simClockSec, setSimClockSec] = useState(0);
@@ -377,11 +357,6 @@ export function FluxBenchApp() {
     realisticFailures: true,
   });
 
-  const [aiSnapshot, setAiSnapshot] = useState<{
-    components: CircuitComponent[];
-    wires: CircuitWire[];
-    firmwareCpp: string;
-  } | null>(null);
 
   const flashToast = useCallback((msg: string) => {
     setToast(msg);
@@ -424,7 +399,6 @@ export function FluxBenchApp() {
     setWires([]);
     setSelectedId(null);
     setSelectedWireId(null);
-    setAiSnapshot(null);
     flashToast("Board cleared — press Ctrl+Z anytime to undo");
   }, [components.length, wires.length, pushHistory, flashToast]);
 
@@ -438,7 +412,6 @@ export function FluxBenchApp() {
     setFirmwarePython(next.firmwarePython);
     setSelectedId(null);
     setSelectedWireId(null);
-    setAiSnapshot(null);
     setActiveSimId(null);
     setActiveSimName("");
     setPast([]);
@@ -509,7 +482,6 @@ export function FluxBenchApp() {
     setFirmwarePython(next.firmwarePython);
     setSelectedId(null);
     setSelectedWireId(null);
-    setAiSnapshot(null);
     setActiveSimId(null);
     setActiveSimName("");
     setPast([]);
@@ -677,7 +649,6 @@ export function FluxBenchApp() {
         setSelectedId(null);
         setSelectedWireId(null);
         setWireMode(false);
-        setGuideOpen(false);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -899,7 +870,7 @@ export function FluxBenchApp() {
     }
 
     setEnv((e) => ({ ...e, realisticFailures: false }));
-    flashToast("Switched to Kid-Safe Mode to prevent overcurrent damage.");
+    flashToast("Switched to Safe Mode to prevent overcurrent damage.");
   };
 
   const handleDeleteSelected = () => {
@@ -969,34 +940,6 @@ export function FluxBenchApp() {
     flashToast("Component snapped into Row 14!");
   };
 
-  const handleApplyAiPatch = (
-    addedComponents: CircuitComponent[],
-    addedWires: CircuitWire[],
-    snippet: string
-  ) => {
-    if (!aiSnapshot) {
-      setAiSnapshot({ components, wires, firmwareCpp });
-    }
-    setComponents((prev) => [...prev, ...addedComponents]);
-    setWires((prev) => [...prev, ...addedWires]);
-    if (snippet) setFirmwareCpp((prev) => prev + snippet);
-  };
-
-  const handleAcceptAiDiff = () => {
-    setComponents((prev) => prev.map((c) => ({ ...c, highlightedByAi: false })));
-    setWires((prev) => prev.map((w) => ({ ...w, highlightedByAi: false })));
-    setAiSnapshot(null);
-    flashToast("Accepted AI prototype");
-  };
-
-  const handleRevertAiDiff = () => {
-    if (!aiSnapshot) return;
-    setComponents(aiSnapshot.components);
-    setWires(aiSnapshot.wires);
-    setFirmwareCpp(aiSnapshot.firmwareCpp);
-    setAiSnapshot(null);
-    flashToast("Reverted AI prototype");
-  };
 
   const handleSignOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
@@ -1023,13 +966,12 @@ export function FluxBenchApp() {
     setActiveSimName(sim.name);
     setSelectedId(null);
     setSelectedWireId(null);
-    setAiSnapshot(null);
     flashToast(`Loaded "${sim.name}" from MongoDB`);
   };
 
-  const isKidsSurface = mode === "academy";
+  const isAcademySurface = mode === "academy";
   const isLightMode = theme === "light";
-  const isBrightHeader = isKidsSurface || isLightMode;
+  const isBrightHeader = isAcademySurface || isLightMode;
   const filteredPalette = PALETTE_ITEMS.filter((p) => {
     const catMatch = paletteCat === "All" || p.category === paletteCat;
     const textMatch =
@@ -1043,16 +985,9 @@ export function FluxBenchApp() {
   return (
     <div
       className={`min-h-screen transition-colors ${
-        isKidsSurface ? "bg-slate-50 text-slate-900" : "bg-[#0f1117] text-slate-100"
+        isAcademySurface ? "bg-slate-50 text-slate-900" : "bg-[#0f1117] text-slate-100"
       }`}
     >
-      {/* Interactive Beginner Guide Modal (with ElevenLabs Voiceovers) */}
-      <InteractiveGuideModal
-        open={guideOpen}
-        initialChapter={guideChapter}
-        focusComponentKind={guideFocusKind}
-        onClose={() => setGuideOpen(false)}
-      />
 
       {/* User Authentication Modal (Sign In / Create Account) */}
       <AuthModal
@@ -1115,7 +1050,7 @@ export function FluxBenchApp() {
       {/* Top Flagship Toolbar */}
       <header
         className={`sticky top-0 z-30 border-b backdrop-blur-md px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 ${
-          isKidsSurface
+          isAcademySurface
             ? "bg-white/95 border-slate-200"
             : "bg-[#131720]/95 border-[#262c3a]"
         }`}
@@ -1135,7 +1070,7 @@ export function FluxBenchApp() {
               <span className="font-bold tracking-tight text-sm sm:text-base">FluxBench</span>
               <span
                 className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                  isKidsSurface
+                  isAcademySurface
                     ? "bg-teal-100 text-teal-800"
                     : "bg-cyan-500/15 text-cyan-300"
                 }`}
@@ -1147,7 +1082,7 @@ export function FluxBenchApp() {
               value={presetId}
               onChange={(e) => selectPreset(e.target.value)}
               className={`text-xs truncate max-w-[190px] sm:max-w-[230px] bg-transparent focus:outline-none cursor-pointer ${
-                isKidsSurface ? "text-slate-600" : "text-slate-400"
+                isAcademySurface ? "text-slate-600" : "text-slate-400"
               }`}
             >
               {CIRCUIT_PRESETS.map((p) => (
@@ -1163,7 +1098,7 @@ export function FluxBenchApp() {
         <div className="flex flex-wrap items-center gap-2">
           <nav
             className={`flex items-center gap-1 overflow-x-auto whitespace-nowrap rounded-xl p-1 text-xs border ${
-              isKidsSurface
+              isAcademySurface
                 ? "bg-slate-100 border-slate-200"
                 : "bg-[#0d1017] border-[#262c3a]"
             }`}
@@ -1174,7 +1109,7 @@ export function FluxBenchApp() {
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium transition cursor-pointer ${
                 showHome
                   ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40"
-                  : isKidsSurface
+                  : isAcademySurface
                   ? "text-slate-600 hover:text-slate-900"
                   : "text-slate-400 hover:text-slate-100"
               }`}
@@ -1186,10 +1121,7 @@ export function FluxBenchApp() {
               [
                 ["breadboard", "Breadboard", Cpu],
                 ["schematic", "Schematic & Code", Activity],
-                ["analysis", "Analysis Lab", Flame],
-                ["pcb3d", "3D PCB", Box],
-                ["mcp", "AI / MCP", Bot],
-                ["academy", "Kids Academy", GraduationCap],
+                ["academy", "Learning Academy", GraduationCap],
               ] as const
             ).map(([id, label, Icon]) => {
               const active = !showHome && mode === id;
@@ -1199,20 +1131,13 @@ export function FluxBenchApp() {
                   onClick={() => {
                     setShowHome(false);
                     setMode(id);
-                    if (id === "analysis" && presetId === "esp32-pwm-workbench") {
-                      selectPreset("buck-thermal-lab");
-                    } else if (id === "mcp" && presetId === "esp32-pwm-workbench") {
-                      selectPreset("smart-plant-mcp");
-                    }
                   }}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium transition cursor-pointer ${
                     active
                       ? id === "academy"
                         ? "bg-teal-600 text-white shadow-sm"
-                        : id === "mcp"
-                        ? "bg-violet-500 text-white shadow-sm"
                         : "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40"
-                      : isKidsSurface
+                      : isAcademySurface
                       ? "text-slate-600 hover:text-slate-900"
                       : "text-slate-400 hover:text-slate-100"
                   }`}
@@ -1223,19 +1148,6 @@ export function FluxBenchApp() {
               );
             })}
           </nav>
-
-          <button
-            onClick={() => openGuide("breadboard", null)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
-              isKidsSurface
-                ? "bg-violet-100 hover:bg-violet-200 border-violet-300 text-violet-800"
-                : "bg-violet-500/20 hover:bg-violet-500/30 border-violet-400/50 text-violet-200"
-            }`}
-            title="Launch Animated Interactive Guide with ElevenLabs Voiceover"
-          >
-            <BookOpen className={`w-3.5 h-3.5 ${isKidsSurface ? "text-violet-700" : "text-violet-300"}`} />
-            <span>Guide (Voice)</span>
-          </button>
         </div>
 
         {/* Right: Simulation Transport + Audio + Clear/Undo/Export */}
@@ -1257,7 +1169,7 @@ export function FluxBenchApp() {
             onClick={() => setSimClockSec((t) => t + 0.025)}
             title="Single Step Simulation"
             className={`p-1.5 rounded-xl border cursor-pointer ${
-              isKidsSurface
+              isAcademySurface
                 ? "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
                 : "bg-[#171c28] border-[#262c3a] text-slate-300 hover:text-white"
             }`}
@@ -1271,7 +1183,7 @@ export function FluxBenchApp() {
             className={`p-1.5 rounded-xl border cursor-pointer ${
               env.soundEnabled
                 ? "bg-cyan-500/20 border-cyan-500/40 text-cyan-400"
-                : isKidsSurface
+                : isAcademySurface
                 ? "bg-white border-slate-200 text-slate-500"
                 : "bg-[#171c28] border-[#262c3a] text-slate-400"
             }`}
@@ -1284,7 +1196,7 @@ export function FluxBenchApp() {
             disabled={past.length === 0}
             title="Undo (Ctrl+Z)"
             className={`p-1.5 rounded-xl border disabled:opacity-35 cursor-pointer ${
-              isKidsSurface
+              isAcademySurface
                 ? "bg-white border-slate-200 text-slate-700"
                 : "bg-[#171c28] border-[#262c3a] text-slate-300"
             }`}
@@ -1297,7 +1209,7 @@ export function FluxBenchApp() {
             disabled={future.length === 0}
             title="Redo (Ctrl+Y)"
             className={`p-1.5 rounded-xl border disabled:opacity-35 cursor-pointer ${
-              isKidsSurface
+              isAcademySurface
                 ? "bg-white border-slate-200 text-slate-700"
                 : "bg-[#171c28] border-[#262c3a] text-slate-300"
             }`}
@@ -1310,7 +1222,7 @@ export function FluxBenchApp() {
             disabled={components.length === 0}
             title="Clear Entire Board (Undoable)"
             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-medium disabled:opacity-35 transition cursor-pointer ${
-              isKidsSurface
+              isAcademySurface
                 ? "bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700"
                 : "bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/35 text-rose-300"
             }`}
@@ -1323,7 +1235,7 @@ export function FluxBenchApp() {
             onClick={handleExportProjectJson}
             title="Export Circuit JSON"
             className={`p-1.5 rounded-xl border cursor-pointer ${
-              isKidsSurface
+              isAcademySurface
                 ? "bg-white border-slate-200 text-slate-700"
                 : "bg-[#171c28] border-[#262c3a] text-slate-300"
             }`}
@@ -1338,7 +1250,7 @@ export function FluxBenchApp() {
             }}
             title="Reset Preset"
             className={`p-1.5 rounded-xl border cursor-pointer ${
-              isKidsSurface
+              isAcademySurface
                 ? "bg-white border-slate-200 text-slate-700"
                 : "bg-[#171c28] border-[#262c3a] text-slate-300"
             }`}
@@ -1363,7 +1275,7 @@ export function FluxBenchApp() {
             onClick={() => setSavedModalOpen(true)}
             title="Save or Load Simulations in MongoDB"
             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer ${
-              isKidsSurface
+              isAcademySurface
                 ? "bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800"
                 : "bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/40 text-emerald-300"
             }`}
@@ -1375,7 +1287,7 @@ export function FluxBenchApp() {
           {authUser ? (
             <div
               className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl border text-xs ${
-                isKidsSurface
+                isAcademySurface
                   ? "bg-white border-slate-200 text-slate-800"
                   : "bg-[#171c28] border-[#262c3a] text-slate-200"
               }`}
@@ -1397,7 +1309,7 @@ export function FluxBenchApp() {
                 setAuthModalOpen(true);
               }}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer ${
-                isKidsSurface
+                isAcademySurface
                   ? "bg-slate-900 hover:bg-slate-800 border-slate-900 text-white"
                   : "bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-400/40 text-cyan-200"
               }`}
@@ -1411,7 +1323,7 @@ export function FluxBenchApp() {
             value={simSpeed}
             onChange={(e) => setSimSpeed(Number(e.target.value))}
             className={`rounded-xl border px-2 py-1.5 font-mono text-[11px] cursor-pointer ${
-              isKidsSurface
+              isAcademySurface
                 ? "bg-white border-slate-200 text-slate-700"
                 : "bg-[#171c28] border-[#262c3a] text-cyan-300"
             }`}
@@ -1447,17 +1359,6 @@ export function FluxBenchApp() {
               selectPreset(targetPresetId);
               setShowHome(false);
               setMode("academy");
-            }}
-            onOpenMcp={() => {
-              setShowHome(false);
-              setMode("mcp");
-            }}
-            onOpenAnalysis={() => {
-              if (presetId === "esp32-pwm-workbench") {
-                selectPreset("buck-thermal-lab");
-              }
-              setShowHome(false);
-              setMode("analysis");
             }}
           />
         )}
@@ -1557,7 +1458,7 @@ export function FluxBenchApp() {
                   onClick={() =>
                     setEnv((e) => ({ ...e, realisticFailures: !e.realisticFailures }))
                   }
-                  title="Toggle Realistic Magic Smoke / Blown Fuses vs Kid-Safe Mode"
+                  title="Toggle Realistic Magic Smoke / Blown Fuses vs Safe Mode"
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border cursor-pointer ${
                     env.realisticFailures
                       ? "bg-rose-500/15 border-rose-500/40 text-rose-300"
@@ -1565,7 +1466,7 @@ export function FluxBenchApp() {
                   }`}
                 >
                   <ShieldCheck className="w-3 h-3" />
-                  {env.realisticFailures ? "Realistic Smoke" : "Kid-Safe"}
+                  {env.realisticFailures ? "Realistic Smoke" : "Safe"}
                 </button>
 
                 {/* Wire Color Swatches */}
@@ -1582,7 +1483,7 @@ export function FluxBenchApp() {
                           );
                         }
                       }}
-                      className={`w-3.5 h-3.5 rounded-full transition cursor-pointer ${
+                      className={`w-3.5 h-3.5 rounded-full border border-slate-500 transition cursor-pointer ${
                         activeWireColor === wc.hex ? "ring-2 ring-white scale-110" : "opacity-75 hover:opacity-100"
                       }`}
                       style={{ backgroundColor: wc.hex }}
@@ -1628,7 +1529,6 @@ export function FluxBenchApp() {
                   const item = PALETTE_ITEMS.find((p) => p.kind === kind);
                   if (item) handleAddComponent(item);
                 }}
-                onOpenGuide={(chapter) => openGuide(chapter, null)}
                 onClose={() => setShowBuildAlong(false)}
               />
             )}
@@ -2219,13 +2119,6 @@ export function FluxBenchApp() {
                         <p className="text-[11px] text-slate-400 leading-relaxed">
                           <strong className="text-amber-300">Tip:</strong> {selectedCompInfo.howToUse}
                         </p>
-                        <button
-                          onClick={() => openComponentGuide(selectedComp.kind)}
-                          className="w-full py-1.5 px-2.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/50 text-violet-200 font-semibold text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                          <span>Watch Animated Guide &amp; Voiceover →</span>
-                        </button>
                       </div>
                     )}
                   </div>
@@ -2254,24 +2147,6 @@ export function FluxBenchApp() {
                   </div>
                 ) : (
                   <div className="space-y-3 text-xs">
-                    <div className="rounded-xl bg-gradient-to-br from-violet-500/15 to-cyan-500/10 border border-violet-500/35 p-3.5 space-y-2">
-                      <div className="flex items-center gap-2 font-semibold text-violet-200">
-                        <BookOpen className="w-4 h-4 text-violet-400" />
-                        <span>New to Breadboards?</span>
-                      </div>
-                      <p className="text-[11px] text-slate-300 leading-relaxed">
-                        Take our 6-chapter <strong>Animated Interactive Guide</strong> narrated with
-                        ElevenLabs studio voiceover—or click any component on the board or in the
-                        bottom tray to learn what it does!
-                      </p>
-                      <button
-                        onClick={() => openGuide("breadboard", null)}
-                        className="w-full py-2 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 shadow cursor-pointer"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                        <span>Start Interactive Voice Guide</span>
-                      </button>
-                    </div>
 
                     <div className="rounded-xl bg-[#0d1017] border border-[#232938] p-3 space-y-1.5 text-[11px] text-slate-400">
                       <div className="font-semibold text-slate-200">Quick Shortcuts</div>
@@ -2351,17 +2226,6 @@ export function FluxBenchApp() {
                       className="group relative rounded-xl bg-[#0d111a] hover:bg-[#171f30] border border-[#232a3b] hover:border-cyan-400/55 p-2.5 flex flex-col items-center justify-between gap-1.5 transition cursor-pointer"
                     >
                       {/* Top-right "?" What does this do? button */}
-                      <button
-                        type="button"
-                        title={`Learn what ${item.label} does`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openComponentGuide(item.kind);
-                        }}
-                        className="absolute top-1.5 right-1.5 p-1 rounded-md text-slate-500 hover:text-violet-300 hover:bg-violet-500/15 transition cursor-pointer"
-                      >
-                        <HelpCircle className="w-3.5 h-3.5" />
-                      </button>
 
                       {/* Exact Simulator SVG Visual Preview */}
                       <div className="h-12 flex items-center justify-center group-hover:scale-105 transition-transform">
@@ -2428,63 +2292,8 @@ export function FluxBenchApp() {
           />
         )}
 
-        {!showHome && mode === "analysis" && (
-          <AnalysisLabView
-            components={components}
-            wires={wires}
-            telemetry={telemetry}
-            env={env}
-            selectedId={selectedId}
-            onSelectComponent={setSelectedId}
-            isSimulating={isSimulating}
-            psuVoltage={vsourceComp?.value ?? telemetry.supplyVoltageV}
-            psuCurrentLimit={vsourceComp?.params?.currentLimitA ?? 2.0}
-            onChangePsuVoltage={(v) => {
-              if (vsourceComp) {
-                handleUpdateCompValue(vsourceComp.id, v);
-              } else if (mcuComp) {
-                handleUpdateCompValue(mcuComp.id, v);
-              }
-            }}
-            onChangePsuCurrentLimit={(a) => {
-              if (vsourceComp) handleUpdateCompParam(vsourceComp.id, { currentLimitA: a });
-            }}
-          />
-        )}
-
-        {!showHome && mode === "pcb3d" && (
-          <PcbSandboxView
-            components={components}
-            telemetry={telemetry}
-            env={env}
-            onChangeEnv={(patch) => setEnv((e) => ({ ...e, ...patch }))}
-            projectName={activeProject.name}
-          />
-        )}
-
-        {!showHome && mode === "mcp" && (
-          <McpStudioView
-            presetId={presetId}
-            components={components}
-            wires={wires}
-            telemetry={telemetry}
-            env={env}
-            isSimulating={isSimulating}
-            authUser={authUser}
-            onRequireAuth={() => {
-              setAuthModalTab("login");
-              setAuthModalOpen(true);
-            }}
-            onOpenCloudLibrary={() => setSavedModalOpen(true)}
-            onApplyAiPatch={handleApplyAiPatch}
-            onAcceptAiDiff={handleAcceptAiDiff}
-            onRevertAiDiff={handleRevertAiDiff}
-            hasPendingAiDiff={aiSnapshot !== null}
-          />
-        )}
-
         {!showHome && mode === "academy" && (
-          <KidsAcademyView
+          <LearningAcademyView
             activeProject={activeProject}
             components={components}
             wires={wires}
@@ -2534,10 +2343,6 @@ export function FluxBenchApp() {
               if (vsourceComp) handleUpdateCompValue(vsourceComp.id, v);
             }}
             onToggleSim={() => setIsSimulating((s) => !s)}
-            onLaunchMcp={() => {
-              selectPreset("smart-plant-mcp");
-              setMode("mcp");
-            }}
             breadboardCols={breadboardCols}
             onChangeBreadboardCols={setBreadboardCols}
           />
@@ -2558,12 +2363,6 @@ export function FluxBenchApp() {
               >
                 <Wrench className="w-3.5 h-3.5" />
                 <span>Explain &amp; Auto-Fix</span>
-              </button>
-              <button
-                onClick={() => setMode("analysis")}
-                className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold cursor-pointer"
-              >
-                Thermal Lab →
               </button>
             </div>
           </div>

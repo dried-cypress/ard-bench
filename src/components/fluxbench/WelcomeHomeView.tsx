@@ -3,10 +3,8 @@
 import React from "react";
 import {
   ArrowRight,
-  Bot,
   Cpu,
   Droplets,
-  Flame,
   GraduationCap,
   Layers,
   ShieldCheck,
@@ -20,8 +18,6 @@ interface WelcomeHomeViewProps {
   onOpenStudio: () => void;
   onOpenAcademy: () => void;
   onOpenAcademyCourse: (presetId: string) => void;
-  onOpenMcp: () => void;
-  onOpenAnalysis: () => void;
 }
 
 const WATER_ANALOGY = [
@@ -60,8 +56,6 @@ export function WelcomeHomeView({
   onOpenStudio,
   onOpenAcademy,
   onOpenAcademyCourse,
-  onOpenMcp,
-  onOpenAnalysis,
 }: WelcomeHomeViewProps) {
   const isLight = theme === "light";
 
@@ -77,7 +71,7 @@ export function WelcomeHomeView({
           }`}
         >
           <Zap className="w-3.5 h-3.5" />
-          <span>Interactive Browser Circuit Simulator • Free &amp; Kid-Safe</span>
+          <span>Interactive Browser Circuit Simulator • Free &amp; Safe</span>
         </div>
 
         <h1
@@ -97,10 +91,10 @@ export function WelcomeHomeView({
             isLight ? "text-slate-600" : "text-slate-300"
           }`}
         >
-          Welcome to <strong>FluxBench</strong> — an electronics playground for curious kids,
+          Welcome to <strong>FluxBench</strong> — an electronics playground for curious teens,
           makers, and engineers. Drop <strong>56+ real components</strong> onto an expandable
           breadboard, connect wires, watch electrons flow live, or follow{" "}
-          <strong>21 step-by-step Kids Academy quests</strong>.
+          <strong>21 step-by-step Learning Academy quests</strong>.
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -120,20 +114,7 @@ export function WelcomeHomeView({
             className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-sm sm:text-base shadow-lg shadow-teal-600/25 transition cursor-pointer"
           >
             <GraduationCap className="w-4 h-4" />
-            <span>Kids Academy (21 Quests)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenMcp}
-            className={`inline-flex items-center gap-2 px-5 py-3 rounded-2xl border font-semibold text-sm transition cursor-pointer ${
-              isLight
-                ? "bg-white hover:bg-violet-50 border-violet-300 text-violet-700"
-                : "bg-violet-500/15 hover:bg-violet-500/25 border-violet-400/40 text-violet-200"
-            }`}
-          >
-            <Bot className="w-4 h-4" />
-            <span>AI / MCP Builder</span>
+            <span>Learning Academy (21 Quests)</span>
           </button>
         </div>
       </section>
@@ -210,7 +191,7 @@ export function WelcomeHomeView({
       </section>
 
       {/* Feature / Jump-In Cards */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <button
           type="button"
           onClick={() => onOpenAcademyCourse("solar-sunbeam-lamp")}
@@ -237,30 +218,6 @@ export function WelcomeHomeView({
 
         <button
           type="button"
-          onClick={onOpenAnalysis}
-          className={`text-left rounded-2xl border p-5 transition cursor-pointer group ${
-            isLight
-              ? "bg-white border-slate-200 hover:border-cyan-400 hover:shadow-lg"
-              : "bg-[#121723] border-[#263044] hover:border-cyan-400/60"
-          }`}
-        >
-          <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center mb-3">
-            <Flame className="w-5 h-5" />
-          </div>
-          <h3 className={`font-bold text-base mb-1 ${isLight ? "text-slate-900" : "text-white"}`}>
-            Real Physics &amp; Pro Tools
-          </h3>
-          <p className={`text-xs leading-relaxed ${isLight ? "text-slate-600" : "text-slate-400"}`}>
-            Modified Nodal Analysis solver, Thermal heatmaps, 4-channel Oscilloscope, Virtual
-            Multimeter, AC Bode plot &amp; live C++/Python runner.
-          </p>
-          <span className="inline-flex items-center gap-1 mt-3 text-xs font-bold text-cyan-400 group-hover:translate-x-0.5 transition">
-            Open Analysis Lab <ArrowRight className="w-3.5 h-3.5" />
-          </span>
-        </button>
-
-        <button
-          type="button"
           onClick={onOpenStudio}
           className={`text-left rounded-2xl border p-5 transition cursor-pointer group ${
             isLight
@@ -277,11 +234,11 @@ export function WelcomeHomeView({
             </div>
           </div>
           <h3 className={`font-bold text-base mb-1 ${isLight ? "text-slate-900" : "text-white"}`}>
-            Kid-Safe Mode &amp; Cloud Saves
+            Safe Mode &amp; Cloud Saves
           </h3>
           <p className={`text-xs leading-relaxed ${isLight ? "text-slate-600" : "text-slate-400"}`}>
-            Switch safely between Kid-Safe and Realistic Magic Smoke, Dark/Light lab themes, cloud
-            saves on MongoDB Atlas, and MCP v2.0 AI builder.
+            Switch safely between Safe and Realistic Magic Smoke, Dark/Light lab themes, cloud
+            saves on MongoDB Atlas.
           </p>
           <span className="inline-flex items-center gap-1 mt-3 text-xs font-bold text-emerald-400 group-hover:translate-x-0.5 transition">
             Launch Sandbox <ArrowRight className="w-3.5 h-3.5" />

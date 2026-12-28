@@ -1,131 +1,11 @@
 import type { ComponentKind } from "./types";
 
-export type GuideChapterId =
-  | "breadboard"
-  | "batteries"
-  | "resistors"
-  | "leds"
-  | "sensors"
-  | "mcus";
-
-export interface GuideChapter {
-  id: GuideChapterId;
-  number: number;
-  title: string;
-  shortTitle: string;
-  tagline: string;
-  audioPath: string;
-  transcript: string;
-  keyTakeaways: string[];
-  tryItTip: string;
-}
-
-export const GUIDE_CHAPTERS: GuideChapter[] = [
-  {
-    id: "breadboard",
-    number: 1,
-    title: "How a Breadboard Works",
-    shortTitle: "Breadboard",
-    tagline: "Hidden copper rails & vertical strips — zero soldering required",
-    audioPath: "/audio/guide/01-breadboard.mp3",
-    transcript:
-      "Welcome to FluxBench! A breadboard lets you build circuits without soldering. The top red rail and bottom blue rail carry power horizontally, while each numbered column connects five vertical holes together under the hood, split down the middle by the center trench.",
-    keyTakeaways: [
-      "Top Red (+) & Bottom Blue (−) rails run HORIZONTALLY across all 22 columns.",
-      "Numbered columns (a–e and f–j) connect 5 holes VERTICALLY underneath.",
-      "The center trench isolates top rows (a–e) from bottom rows (f–j) so DIP ICs straddle it safely.",
-    ],
-    tryItTip: "Hover over any breadboard column to see its 5 connected holes glow green!",
-  },
-  {
-    id: "batteries",
-    number: 2,
-    title: "Batteries & Power Sources",
-    shortTitle: "Batteries",
-    tagline: "Voltage pushes current from (+) around the loop back to (−)",
-    audioPath: "/audio/guide/02-batteries.mp3",
-    transcript:
-      "Every circuit starts with a power source. Whether you choose a 1.5 volt AA cell, a 3 volt coin battery, a rechargeable LiPo pack, or a 9 volt battery, connect the red plus terminal to your top power rail and the blue minus terminal to ground.",
-    keyTakeaways: [
-      "AA (1.5V) & CR2032 Coin (3V) are gentle; CR2032 has ~15Ω internal resistance.",
-      "LiPo (3.7V) powers ESP32/Pico projects; 9V Battery powers higher-voltage circuits.",
-      "Electricity MUST have a complete return path back to the blue (−) terminal to flow!",
-    ],
-    tryItTip: "Click a battery's red (+) pad, then click the top red breadboard rail to energize it.",
-  },
-  {
-    id: "resistors",
-    number: 3,
-    title: "Resistors & Ohm's Law",
-    shortTitle: "Resistors",
-    tagline: "Narrow pipes that limit current so parts stay safe and cool",
-    audioPath: "/audio/guide/03-resistors.mp3",
-    transcript:
-      "Think of a resistor like a narrow pipe for electricity. It slows down current so delicate components never burn out. Read its color bands to see its resistance in ohms, and always place one in series with an LED.",
-    keyTakeaways: [
-      "Ohm's Law: Current (I) = Voltage (V) ÷ Resistance (R).",
-      "Color bands encode the value in Ohms (e.g., Orange-Orange-Brown = 330Ω).",
-      "Higher Ω = less current & dimmer LED; lower Ω = more current & more heat!",
-    ],
-    tryItTip: "Select any resistor and slide its Resistance (Ω) to watch live color bands and current update!",
-  },
-  {
-    id: "leds",
-    number: 4,
-    title: "LEDs, Polarity & Diodes",
-    shortTitle: "LEDs & Diodes",
-    tagline: "One-way electrical valves that turn current into light",
-    audioPath: "/audio/guide/04-leds.mp3",
-    transcript:
-      "LEDs and diodes are one-way streets for electricity. Current flows only from the positive anode to the negative cathode. Connect an LED backwards and it stays dark. Connect it forward with a 220 or 330 ohm resistor and watch it glow!",
-    keyTakeaways: [
-      "Polarized: Red (+) Anode goes toward positive voltage; Blue (−) Cathode goes toward ground.",
-      "LEDs drop ~2.0V and run best around 10–20 mA (over 30 mA triggers an overcurrent warning).",
-      "1N4148 diodes block reverse current with a 0.7V forward drop—great for flyback protection.",
-    ],
-    tryItTip: "Try wiring a 9V battery → 330Ω Resistor → Green LED → Ground for a crisp ~20 mA glow!",
-  },
-  {
-    id: "sensors",
-    number: 5,
-    title: "Switches, Knobs & Sensors",
-    shortTitle: "Sensors",
-    tagline: "Interact with circuits and measure light, heat, and distance",
-    audioPath: "/audio/guide/05-sensors.mp3",
-    transcript:
-      "Switches, knobs, and sensors bring your circuits to life. Flip a slide switch to open or close a path, twist a potentiometer to dial voltage smoothly, or use light, temperature, and ultrasonic sensors to react to the real world.",
-    keyTakeaways: [
-      "Slide Switches physically break or complete the circuit path (double-click to flip!).",
-      "Potentiometers act as tunable voltage dividers (0% to 100%).",
-      "LDRs change resistance with light; TMP36 outputs 0.5V + 10mV per °C.",
-    ],
-    tryItTip: "Open the 3D PCB tab's Environment Sandbox to slide Ambient Temp & Light Lux live!",
-  },
-  {
-    id: "mcus",
-    number: 6,
-    title: "Microcontrollers & Transistors",
-    shortTitle: "MCUs & Power",
-    tagline: "Programmable brains + electronic switches for high-power loads",
-    audioPath: "/audio/guide/06-mcus.mp3",
-    transcript:
-      "Microcontrollers like the Raspberry Pi Pico, Arduino Uno, and ESP32 are tiny programmable brains. Their pins output digital signals and PWM waves, while MOSFETs and transistors act as fast electronic switches to drive motors, buzzers, and pumps.",
-    keyTakeaways: [
-      "ESP32-S3, Pi Pico (RP2040), and Arduino Uno run C++, MicroPython, or Visual Blocks.",
-      "PWM switches a pin ON/OFF rapidly to smoothly dim LEDs or control servo angles.",
-      "MOSFETs let a tiny 3.3V GPIO pin safely control heavy 12V motors and water pumps.",
-    ],
-    tryItTip: "Switch to Schematic & Code to inspect live GPIO pins, breakpoints, and Serial Plotter!",
-  },
-];
-
 export interface ComponentKnowledge {
   title: string;
   summary: string;
   howToUse: string;
   analogy: string;
   typicalSpec: string;
-  guideChapter: GuideChapterId;
 }
 
 export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
@@ -135,7 +15,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Wire Red (+) to the top red breadboard rail and Blue (−) to the bottom blue ground rail. Stack multiple in series for 3V or 4.5V.",
     analogy: "A gentle water pump pushing electricity with 1.5V of pressure.",
     typicalSpec: "1.5 V • ~2400 mAh • 0.25 Ω ESR",
-    guideChapter: "batteries",
   },
   battery_coin: {
     title: "CR2032 Coin Cell (3.0V)",
@@ -143,7 +22,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Connect (+) to an LED anode and (−) to cathode—ideal for pocket badges and low-power sensors.",
     analogy: "A tiny pocket-sized battery that's safe for small LEDs without melting them.",
     typicalSpec: "3.0 V • 225 mAh • 15 Ω ESR",
-    guideChapter: "batteries",
   },
   battery_lipo: {
     title: "LiPo Battery Pack (3.7V)",
@@ -151,7 +29,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Connect Red (+) to your 3.3V/VBAT rail and Blue (−) to GND. Watch live estimated battery runtime in the 3D PCB Sandbox.",
     analogy: "A high-energy rechargeable backpack powering portable smart gadgets.",
     typicalSpec: "3.7 V nominal • 2000 mAh • 0.09 Ω ESR",
-    guideChapter: "batteries",
   },
   battery_9v: {
     title: "9V Alkaline Battery",
@@ -159,15 +36,13 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Always pair with a 330Ω–470Ω series resistor when driving a standard 2V LED so current stays safely near 20 mA.",
     analogy: "A strong water tower giving plenty of voltage pressure for longer circuits.",
     typicalSpec: "9.0 V • ~550 mAh • 1.5 Ω ESR",
-    guideChapter: "batteries",
   },
   vsource: {
     title: "Adjustable Bench Power Supply",
     summary: "Regulated DC supply with tunable voltage (3V–20V) and current limiting for testing circuits safely.",
-    howToUse: "Dial voltage in the Inspector or Analysis Lab to test thermal behavior, SOA limits, and CC/CV protection.",
+    howToUse: "Dial voltage in the Inspector to test thermal behavior, SOA limits, and CC/CV protection.",
     analogy: "A precision lab faucet where you control both water pressure (V) and max flow (A).",
     typicalSpec: "3–20 V DC • Adjustable Current Limit",
-    guideChapter: "batteries",
   },
   ground: {
     title: "Ground Reference (GND / 0V)",
@@ -175,7 +50,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Tie negative battery leads, MCU GND pins, and component return paths to the same ground rail.",
     analogy: "Sea level (0 meters) — every voltage is measured relative to Ground.",
     typicalSpec: "0.00 V Reference Node",
-    guideChapter: "breadboard",
   },
   resistor: {
     title: "Fixed Resistor (Ω)",
@@ -183,15 +57,13 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Not polarized—plug either direction across two different breadboard columns in series with an LED or sensor.",
     analogy: "A narrow section in a water pipe that slows down the flow.",
     typicalSpec: "10 Ω – 10 kΩ • 0.25 W rated • Live 4-band colors",
-    guideChapter: "resistors",
   },
   capacitor: {
     title: "Electrolytic Capacitor (µF)",
     summary: "Stores electrical charge temporarily to smooth noisy voltage rails and build RC low-pass filters.",
-    howToUse: "Place (+) to the signal or power rail and (−) to GND; check the Analysis Lab Bode Plot to see its cutoff frequency.",
+    howToUse: "Place (+) to the signal or power rail and (−) to GND; probe it to see its cutoff frequency.",
     analogy: "A mini rechargeable water tank that smooths out splashes and pulses.",
     typicalSpec: "1 µF – 470 µF • Polarized (+ / −)",
-    guideChapter: "resistors",
   },
   inductor: {
     title: "Toroidal Inductor (µH)",
@@ -199,7 +71,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Used in buck converters, motor filters, and power stages to smooth switching current ripple.",
     analogy: "A heavy flywheel that resists sudden speed changes.",
     typicalSpec: "47 µH • Low DC ESR (0.35 Ω)",
-    guideChapter: "resistors",
   },
   potentiometer: {
     title: "Rotary Potentiometer (10kΩ)",
@@ -207,7 +78,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Wire Pin 1 to +V, Pin 3 to GND, and read variable voltage from center Wiper (W) to dim LEDs or feed an ADC.",
     analogy: "A dimmer knob or volume dial that smoothly splits voltage.",
     typicalSpec: "10 kΩ linear taper • 3 pins (1, W, 3)",
-    guideChapter: "sensors",
   },
   switch: {
     title: "Slide Switch (SPST)",
@@ -215,7 +85,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Wire in series with your battery or load. Double-click directly on the switch on the breadboard to flip ON/OFF live!",
     analogy: "A drawbridge — when lowered (Closed), cars (electrons) cross; when raised (Open), flow stops.",
     typicalSpec: "0.15 Ω Closed • Open Circuit OFF",
-    guideChapter: "sensors",
   },
   button: {
     title: "Tactile Pushbutton",
@@ -223,7 +92,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Wire between power/input and a pull-down resistor or LED. Double-click or use the Inspector to press.",
     analogy: "A doorbell button that rings only while you push it.",
     typicalSpec: "Momentary SPST • Low contact resistance",
-    guideChapter: "sensors",
   },
   diode: {
     title: "Signal Diode (1N4148)",
@@ -231,7 +99,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Use for reverse-polarity protection, rectifiers, and clamping inductive kickback from motors.",
     analogy: "A one-way check valve in a water pipe.",
     typicalSpec: "0.7 V Forward Drop • Fast Switching",
-    guideChapter: "leds",
   },
   led: {
     title: "Light-Emitting Diode (LED)",
@@ -239,7 +106,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Always put a 220Ω–470Ω resistor in series! Select the LED to switch between Red, Green, Amber, Cyan, or Violet.",
     analogy: "A tiny one-way lightbulb that needs a resistor bodyguard.",
     typicalSpec: "~2.0 V Vf • 10–20 mA optimal (30 mA max)",
-    guideChapter: "leds",
   },
   rgb_led: {
     title: "Common-Cathode RGB LED",
@@ -247,7 +113,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Connect GND to ground and drive R, G, and B pins through individual 220Ω resistors.",
     analogy: "Three mini colored spotlights shining through one frosted bulb.",
     typicalSpec: "4 Pins (R, G, B, GND) • 2.0–3.2 V",
-    guideChapter: "leds",
   },
   mosfet: {
     title: "N-Channel Power MOSFET",
@@ -255,7 +120,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Apply >2V to Gate (G) to connect Drain (D) to Source (S). Watch its live temperature in Thermal Camera mode!",
     analogy: "A power steering valve where a feather-light tap on the Gate opens a huge river of current.",
     typicalSpec: "TO-220 • Vth ≈ 1.6 V • Live Thermal SOA",
-    guideChapter: "mcus",
   },
   bjt: {
     title: "NPN Transistor (2N2222)",
@@ -263,7 +127,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Feed a small current into Base (B) above 0.65V to allow larger current from Collector (C) to Emitter (E).",
     analogy: "A tiny lever that lets a weak signal switch a bigger load.",
     typicalSpec: "TO-92 NPN • Vbe ≈ 0.65 V",
-    guideChapter: "mcus",
   },
   opamp: {
     title: "Dual Op-Amp (LM358)",
@@ -271,7 +134,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Feed reference and sensor voltages to IN+ / IN− and read the amplified/compared signal at OUT.",
     analogy: "A precision balance scale that shouts HIGH if IN+ outweighs IN−.",
     typicalSpec: "8-Pin DIP • Comparator / Amplifier",
-    guideChapter: "mcus",
   },
   mcu: {
     title: "ESP32-S3 Microcontroller",
@@ -279,7 +141,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Power via 3V3/GND (or let it supply 3.3V standalone) and wire PWM/D8/SDA pins to sensors and drivers.",
     analogy: "The programmable brain of modern smart IoT gadgets.",
     typicalSpec: "3.3 V Logic • PWM · ADC · I2C · Dual-Side Headers",
-    guideChapter: "mcus",
   },
   rpi_pico: {
     title: "Raspberry Pi Pico (RP2040)",
@@ -287,7 +148,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Wire 3V3 or VBUS (5V) & GND to the breadboard rails, and connect GP0/GP2/PWM/D8 to LEDs, buzzers, or servos.",
     analogy: "A super-friendly tiny computer built for learning electronics and robotics.",
     typicalSpec: "RP2040 • 3.3 V Logic • 5V VBUS • 10 Active Pins",
-    guideChapter: "mcus",
   },
   arduino_uno: {
     title: "Arduino Uno (ATmega328P)",
@@ -295,7 +155,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Use 5V & GND to power breadboard rails and drive LEDs, buzzers, and servos via PWM/D8 pins.",
     analogy: "The legendary starter microcontroller for makers and classrooms.",
     typicalSpec: "5.0 V Logic • AVR Core • Beginner Friendly",
-    guideChapter: "mcus",
   },
   ldr: {
     title: "Light-Dependent Resistor (LDR)",
@@ -303,7 +162,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Pair with a 10kΩ pull-down resistor to form a light-sensing voltage divider for nightlights or laser alarms.",
     analogy: "An electric eye that opens wider when bright light shines on it.",
     typicalSpec: "450 Ω (Bright) – 45 kΩ (Dark)",
-    guideChapter: "sensors",
   },
   temp_sensor: {
     title: "Temperature Sensor (TMP36)",
@@ -311,7 +169,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Connect VCC & GND, read OUT voltage, and test across 5°C–55°C in the Environment Sandbox.",
     analogy: "An electronic thermometer that speaks in millivolts.",
     typicalSpec: "10 mV/°C • 0.75 V @ 25 °C",
-    guideChapter: "sensors",
   },
   ultrasonic: {
     title: "Ultrasonic Distance Sensor (HC-SR04)",
@@ -319,7 +176,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Power with 5V/GND and adjust the Object Distance slider in the Inspector to test obstacle detection.",
     analogy: "Bat echolocation in a tiny blue circuit board.",
     typicalSpec: "5 V • 2–200 cm Range",
-    guideChapter: "sensors",
   },
   moisture: {
     title: "Soil Moisture Probe",
@@ -327,7 +183,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Connect VCC and read SIG voltage—dry soil has high resistance, wet soil conducts easily.",
     analogy: "A thirsty-plant detector for automated watering.",
     typicalSpec: "1 kΩ (Wet) – 45 kΩ (Dry)",
-    guideChapter: "sensors",
   },
   buzzer: {
     title: "Piezo Buzzer / Speaker",
@@ -335,7 +190,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Wire (+) to a digital/PWM pin or battery and (−) to GND. Enable Sound 🔊 in the top toolbar to hear it live!",
     analogy: "A miniature electronic drum that buzzes at any pitch you send it.",
     typicalSpec: "3–5 V • Real Web Audio Synthesizer",
-    guideChapter: "sensors",
   },
   motor: {
     title: "Brushed DC Motor",
@@ -343,7 +197,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Drive through a MOSFET or transistor (never directly from a weak MCU pin!) and check thermal load.",
     analogy: "The spinning muscle behind wheels, fans, and water pumps.",
     typicalSpec: "3–12 V • ~11.5 Ω Coil",
-    guideChapter: "mcus",
   },
   servo: {
     title: "Micro Servo Motor (SG90)",
@@ -351,7 +204,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Connect VCC (5V), GND, and PWM—slide the MCU PWM duty cycle to sweep the servo arm smoothly!",
     analogy: "A robotic wrist that turns to the exact angle you command.",
     typicalSpec: "5 V • 0°–180° PWM Angle Control",
-    guideChapter: "mcus",
   },
   oled: {
     title: "I2C OLED Display (0x3C)",
@@ -359,7 +211,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Connect VCC (3.3V), GND, and SDA—inspect decoded `0x3C` I2C packets live in the Oscilloscope dock!",
     analogy: "A tiny glowing dashboard for your electronics project.",
     typicalSpec: "3.3 V • I2C Addr 0x3C • ~18 mA",
-    guideChapter: "mcus",
   },
   seven_seg: {
     title: "7-Segment LED Display",
@@ -367,7 +218,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Power (+) and (−) to light up a live voltage readout digit right on your breadboard.",
     analogy: "A classic digital alarm-clock number display.",
     typicalSpec: "3–5 V • High-Contrast Digit",
-    guideChapter: "leds",
   },
   battery_4aa: {
     title: "4×AA Battery Pack (6.0V)",
@@ -375,15 +225,13 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Wire Red (+) to your breadboard power rail and Blue (−) to ground. Great for DC motors and servos.",
     analogy: "Four AA pumps linked end-to-end for 4× the voltage pressure.",
     typicalSpec: "6.0 V • 2400 mAh • 0.6 Ω ESR",
-    guideChapter: "batteries",
   },
   solar_panel: {
     title: "Mini Solar Panel (5V)",
     summary: "Photovoltaic cell converting light directly into electrical voltage—output scales live with Ambient Light Lux!",
-    howToUse: "Wire (+) and (−) to a load or LED, then open the 3D PCB Sandbox or Inspector to slide Lux from dark to sunlight!",
+    howToUse: "Wire (+) and (−) to a load or LED, then open the Inspector to slide Lux from dark to sunlight!",
     analogy: "A tiny solar roof harvesting light photons into electric current.",
     typicalSpec: "0–5.5 V (scales with Lux) • Green Energy",
-    guideChapter: "batteries",
   },
   fuse: {
     title: "Resettable Fuse (1.0A)",
@@ -391,7 +239,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Wire in series right after your battery (+). If it trips on a short circuit, double-click it to reset!",
     analogy: "A circuit breaker that pops open to save your electronics.",
     typicalSpec: "1.0 A Trip Limit • Click to Reset",
-    guideChapter: "resistors",
   },
   zener: {
     title: "Zener Diode (5.1V)",
@@ -399,7 +246,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Wire with a series resistor from a higher supply (like 9V or 12V) to clamp output safely to 5.1V.",
     analogy: "A pressure relief valve that caps voltage at 5.1V.",
     typicalSpec: "5.1 V Clamp • Overvoltage Protection",
-    guideChapter: "leds",
   },
   ic_555: {
     title: "NE555 Timer IC",
@@ -407,7 +253,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Connect VCC and GND—its OUT pin automatically oscillates HIGH/LOW to blink an LED or chirp a buzzer!",
     analogy: "A tiny mechanical metronome built out of silicon.",
     typicalSpec: "5–15 V • Built-in Astable Oscillator",
-    guideChapter: "mcus",
   },
   ic_l293d: {
     title: "L293D H-Bridge Motor Driver",
@@ -415,7 +260,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Power VCC/GND, feed IN1/IN2 control signals, and connect your DC Motor across OUT1/OUT2.",
     analogy: "A heavy-duty gearbox switchboard for robot wheels.",
     typicalSpec: "5–12 V • Forward / Reverse Motor Drive",
-    guideChapter: "mcus",
   },
   reg_7805: {
     title: "7805 Linear 5V Regulator",
@@ -423,7 +267,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Wire 9V/12V to IN, ground to GND, and draw clean 5.0V from OUT for Arduinos and sensors!",
     analogy: "A dam spillway that turns any high upstream level into a calm 5V stream.",
     typicalSpec: "IN 7–24 V → OUT 5.00 V Regulated",
-    guideChapter: "batteries",
   },
   logic_and: {
     title: "AND Logic Gate (74HC08)",
@@ -431,7 +274,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Feed two switches or signals into A & B and wire OUT to an LED to see binary AND logic live!",
     analogy: "A vault that requires TWO keys turned at the same time.",
     typicalSpec: "OUT = A AND B • 5V CMOS Logic",
-    guideChapter: "mcus",
   },
   logic_or: {
     title: "OR Logic Gate (74HC32)",
@@ -439,7 +281,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Connect two buttons or sensors to A & B—triggering either one turns OUT ON.",
     analogy: "Two light switches where flipping either one turns on the lamp.",
     typicalSpec: "OUT = A OR B • 5V CMOS Logic",
-    guideChapter: "mcus",
   },
   logic_not: {
     title: "NOT Inverter Gate (74HC04)",
@@ -447,7 +288,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Great for turning a daytime sensor into a nightlight trigger!",
     analogy: "An opposite-day mirror for digital 1s and 0s.",
     typicalSpec: "OUT = NOT A • 5V CMOS Inverter",
-    guideChapter: "mcus",
   },
   logic_xor: {
     title: "XOR Logic Gate (74HC86)",
@@ -455,7 +295,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Building block of binary adders and staircase 2-way light switches!",
     analogy: "Outputs ON only when the two inputs disagree.",
     typicalSpec: "OUT = A XOR B • Binary Adder Core",
-    guideChapter: "mcus",
   },
   neopixel: {
     title: "NeoPixel RGB LED Ring (WS2812B)",
@@ -463,7 +302,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Connect VCC (5V) and GND to watch the ring illuminate with animated rainbow chases!",
     analogy: "A mini programmable holiday light ring controlled by one wire.",
     typicalSpec: "5 V • 8 Addressable RGB LEDs",
-    guideChapter: "leds",
   },
   lcd_16x2: {
     title: "16×2 Character LCD Screen",
@@ -471,7 +309,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Wire VCC & GND—edit `lcd.print(\"Hello!\")` in the Code Editor to change what appears live on screen!",
     analogy: "A retro green/blue billboard for your circuit's messages.",
     typicalSpec: "5 V • 16×2 Backlit Character Display",
-    guideChapter: "mcus",
   },
   led_matrix: {
     title: "8×8 LED Dot Matrix",
@@ -479,7 +316,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Connect VCC & GND, then select the Matrix to switch between Smile, Heart, and Wave animations!",
     analogy: "A tiny 64-pixel Jumbotron right on your breadboard.",
     typicalSpec: "5 V • 8×8 Pixel Array",
-    guideChapter: "leds",
   },
   relay: {
     title: "SPDT Electromechanical Relay",
@@ -487,7 +323,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Energize COIL+ / GND (enable Sound 🔊 to hear it click!) to switch COM to NO.",
     analogy: "A tiny electromagnet finger that flips a heavy-duty wall switch for you.",
     typicalSpec: "5 V Coil • Isolated Switch • Audible Click",
-    guideChapter: "sensors",
   },
   pir_sensor: {
     title: "PIR Motion Sensor",
@@ -495,7 +330,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Double-click the PIR dome (or toggle in Inspector) to simulate someone walking past your alarm!",
     analogy: "An automatic grocery-store door motion eye.",
     typicalSpec: "5 V • 3.3 V Digital Motion Output",
-    guideChapter: "sensors",
   },
   joystick: {
     title: "Analog Thumb Joystick (X/Y)",
@@ -503,7 +337,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Slide X and Y in the Inspector to steer servos, motors, or LED brightness live!",
     analogy: "A game controller thumbstick with two built-in knobs.",
     typicalSpec: "Dual 10 kΩ Axes (VRX, VRY) + Switch",
-    guideChapter: "sensors",
   },
   sound_sensor: {
     title: "Clap / Sound Microphone Sensor",
@@ -511,7 +344,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Double-click the sensor or click 'Clap! 👏' in the Inspector to trigger a clap-on lamp!",
     analogy: "An electronic ear listening for claps and beats.",
     typicalSpec: "3.3–5 V • Digital Clap Trigger",
-    guideChapter: "sensors",
   },
   keypad: {
     title: "4×4 Matrix Keypad",
@@ -519,7 +351,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Click keys in the Inspector to send live keycodes to your microcontroller!",
     analogy: "A secret-agent PIN pad for your breadboard.",
     typicalSpec: "16 Keys (0–9, A–D, *, #)",
-    guideChapter: "sensors",
   },
   battery_car: {
     title: "12V Car Battery (Lead-Acid)",
@@ -527,7 +358,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Wire the red (+) post to your power rail or Buck Converter input, and black (−) to Ground. Use a Fuse or Resistor for small 5V parts!",
     analogy: "A fire hydrant of 12V electrical power built to crank real engines and light automotive headlights.",
     typicalSpec: "12.6 V DC • 60 Ah • 15 mΩ ESR",
-    guideChapter: "batteries",
   },
   delay_timer: {
     title: "Timed Delay Relay Module",
@@ -535,7 +365,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Power IN+ & GND (or click Trigger in Inspector), pick Delay-ON / Delay-OFF / Cycle, and wire your load through COM & NO!",
     analogy: "Like car interior dome lights that stay on for 5 seconds after closing the door, or a turn-signal flasher.",
     typicalSpec: "0.5s–15s • Delay-ON / OFF / Cycle",
-    guideChapter: "sensors",
   },
   buck_converter: {
     title: "DC-DC Buck Step-Down Converter",
@@ -543,7 +372,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Connect 12V Car Battery or PSU to IN+ & GND, tune output voltage in Inspector, and power 5V electronics from OUT+.",
     analogy: "A smart bicycle gear shift that converts high speed into smooth, efficient cruising without overheating.",
     typicalSpec: "In 6–24 V → Out 1.5–12 V • 92% Eff",
-    guideChapter: "batteries",
   },
   incandescent_lamp: {
     title: "12V Automotive Headlight Bulb",
@@ -551,7 +379,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Wire directly to a 12V Car Battery, Timed Delay Relay, or Bench PSU. Exceeding 16V will burn out the filament!",
     analogy: "A tiny glowing toaster wire sealed inside a protective glass bulb.",
     typicalSpec: "12 V • ~250 mA • Non-Polarized",
-    guideChapter: "leds",
   },
   car_horn: {
     title: "12V Dual-Tone Car Horn",
@@ -559,7 +386,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Wire through a Pushbutton, Relay, or Timed Delay to a 12V Car Battery, and turn Sound ON in the top bar to hear it honk!",
     analogy: "An electric brass trumpet vibrated hundreds of times per second by an electromagnet.",
     typicalSpec: "12 V DC • Dual 400 / 500 Hz",
-    guideChapter: "leds",
   },
   supercapacitor: {
     title: "1F Supercapacitor Energy Bank",
@@ -567,7 +393,6 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Connect (+) to a 3.3V–5V rail and (−) to Ground, then watch the live charge bar fill up and discharge smoothly!",
     analogy: "A giant water tower that fills in seconds and keeps sprinklers running even when the main pump turns off.",
     typicalSpec: "1.0 Farad • 5.5 V Max",
-    guideChapter: "resistors",
   },
   dip_switch: {
     title: "4-Way DIP Switch Bank",
@@ -575,6 +400,5 @@ export const COMPONENT_KNOWLEDGE: Record<ComponentKind, ComponentKnowledge> = {
     howToUse: "Flip individual bits (SW1–SW4) in the Inspector or double-click the block on the breadboard to toggle binary outputs.",
     analogy: "Four tiny light switches side by side used to dial in a 4-bit binary code.",
     typicalSpec: "4-Bit Binary (0000–1111)",
-    guideChapter: "mcus",
   },
 };

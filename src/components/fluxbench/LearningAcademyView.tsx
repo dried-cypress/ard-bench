@@ -37,7 +37,7 @@ export interface AcademyPaletteOption {
   ledColor?: string;
 }
 
-interface KidsAcademyViewProps {
+interface LearningAcademyViewProps {
   activeProject: CircuitProject;
   components: CircuitComponent[];
   wires: CircuitWire[];
@@ -80,7 +80,6 @@ interface KidsAcademyViewProps {
   onChangeEnv: (patch: Partial<EnvironmentState>) => void;
   onChangePsuVoltage: (v: number) => void;
   onToggleSim: () => void;
-  onLaunchMcp: () => void;
   breadboardCols?: number;
   onChangeBreadboardCols?: (cols: number) => void;
 }
@@ -94,14 +93,20 @@ const BANANA_KEYS = [
 
 const WIRE_SWATCHES = [
   { name: "Red (+)", hex: "#ef4444" },
+  { name: "Black (−)", hex: "#111827" },
   { name: "Blue (−)", hex: "#3b82f6" },
-  { name: "Cyan", hex: "#22d3ee" },
-  { name: "Amber", hex: "#f59e0b" },
+  { name: "Yellow", hex: "#facc15" },
+  { name: "Orange", hex: "#f97316" },
   { name: "Green", hex: "#10b981" },
+  { name: "Cyan", hex: "#22d3ee" },
   { name: "Violet", hex: "#8b5cf6" },
+  { name: "Pink", hex: "#ec4899" },
+  { name: "Brown", hex: "#92400e" },
+  { name: "Grey", hex: "#94a3b8" },
+  { name: "White", hex: "#f8fafc" },
 ];
 
-export function KidsAcademyView({
+export function LearningAcademyView({
   activeProject,
   components,
   wires,
@@ -134,10 +139,9 @@ export function KidsAcademyView({
   onChangeEnv,
   onChangePsuVoltage,
   onToggleSim,
-  onLaunchMcp,
   breadboardCols = 22,
   onChangeBreadboardCols,
-}: KidsAcademyViewProps) {
+}: LearningAcademyViewProps) {
   const [subView, setSubView] = useState<"hub" | "quest">("hub");
   const [filter, setFilter] = useState<string>("All");
   const [showTutorialVideo, setShowTutorialVideo] = useState(true);
@@ -325,12 +329,6 @@ export function KidsAcademyView({
                 className="px-4 py-2.5 rounded-xl bg-white/20 hover:bg-white/30 border border-white/40 text-white font-semibold text-sm cursor-pointer"
               >
                 🚦 Traffic Light
-              </button>
-              <button
-                onClick={onLaunchMcp}
-                className="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/40 text-white font-semibold text-sm cursor-pointer"
-              >
-                ✨ Invent with AI (MCP)
               </button>
             </div>
           </div>
@@ -815,7 +813,7 @@ export function KidsAcademyView({
                       key={ws.hex}
                       title={`Wire Color: ${ws.name}`}
                       onClick={() => onChangeWireColor(ws.hex)}
-                      className={`w-3.5 h-3.5 rounded-full transition cursor-pointer ${
+                      className={`w-3.5 h-3.5 rounded-full border border-slate-500 transition cursor-pointer ${
                         activeWireColor === ws.hex
                           ? "ring-2 ring-slate-900 scale-110"
                           : "opacity-80 hover:opacity-100"
