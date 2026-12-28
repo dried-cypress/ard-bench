@@ -139,7 +139,7 @@ const PALETTE_ITEMS: PaletteItem[] = [
   { kind: "motor", category: "Outputs", label: "DC Motor", defaultVal: 12, unit: "V", pins: ["+", "-"], badge: "MECH" },
   { kind: "servo", category: "Outputs", label: "Micro Servo", defaultVal: 5, unit: "V", pins: ["VCC", "PWM", "GND"], badge: "SG90" },
   { kind: "oled", category: "Outputs", label: "OLED 0x3C", defaultVal: 3.3, unit: "V", pins: ["VCC", "GND", "SDA"], badge: "I2C" },
-  { kind: "lcd_16x2", category: "Outputs", label: "16×2 LCD", defaultVal: 5, unit: "V", pins: ["VCC", "GND", "SDA"], badge: "LCD", params: { lcdText: "FLUXBENCH 16x2" } },
+  { kind: "lcd_16x2", category: "Outputs", label: "16×2 LCD", defaultVal: 5, unit: "V", pins: ["VCC", "GND", "SDA"], badge: "LCD", params: { lcdText: "ARD-BENCH 16x2" } },
   { kind: "led_matrix", category: "Outputs", label: "8×8 LED Matrix", defaultVal: 5, unit: "V", pins: ["VCC", "DIN", "GND"], badge: "MATRIX", params: { matrixPattern: "smile" } },
   { kind: "seven_seg", category: "Outputs", label: "7-Segment", defaultVal: 5, unit: "V", pins: ["+", "-"], badge: "DISP" },
 ];
@@ -164,7 +164,7 @@ interface HistorySnapshot {
   wires: CircuitWire[];
 }
 
-export function FluxBenchApp() {
+export function ArdBenchApp() {
   const [showHome, setShowHome] = useState(true);
   const [mode, setMode] = useState<AppMode>("breadboard");
   const [presetId, setPresetId] = useState<string>(CIRCUIT_PRESETS[0].id);
@@ -221,7 +221,7 @@ export function FluxBenchApp() {
       document.documentElement.dataset.theme = next;
     }
     try {
-      window.localStorage.setItem("fluxbench_theme", next);
+      window.localStorage.setItem("ardbench_theme", next);
     } catch {
       // ignore storage errors
     }
@@ -241,7 +241,7 @@ export function FluxBenchApp() {
       } else if (view === "home") {
         setShowHome(true);
       }
-      const stored = window.localStorage.getItem("fluxbench_theme");
+      const stored = window.localStorage.getItem("ardbench_theme");
       if (stored === "light" || stored === "dark") {
         applyTheme(stored);
       } else {
@@ -900,7 +900,7 @@ export function FluxBenchApp() {
 
   const handleExportProjectJson = () => {
     const payload = {
-      app: "FluxBench v1.3",
+      app: "ard-bench v1.3",
       name: activeProject.name,
       components,
       wires,
@@ -911,7 +911,7 @@ export function FluxBenchApp() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${activeProject.id}.fluxbench.json`;
+    a.download = `${activeProject.id}.ard-bench.json`;
     a.click();
     URL.revokeObjectURL(url);
     flashToast("Exported circuit JSON");
@@ -1040,14 +1040,14 @@ export function FluxBenchApp() {
           <button
             type="button"
             onClick={() => setShowHome(true)}
-            title="Return to FluxBench Home"
+            title="Return to ard-bench Home"
             className="w-9 h-9 rounded-xl shrink-0 cursor-pointer transition hover:scale-105 overflow-hidden shadow-md ring-1 ring-cyan-400/25"
           >
-            <img src="/logo.png" alt="FluxBench" className="w-full h-full object-cover" />
+            <img src="/logo.svg" alt="ard-bench" className="w-full h-full object-cover" />
           </button>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="font-bold tracking-tight text-sm sm:text-base">FluxBench</span>
+              <span className="font-bold tracking-tight text-sm sm:text-base">ard-bench</span>
               <span
                 className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
                   isAcademySurface
@@ -1895,7 +1895,7 @@ export function FluxBenchApp() {
                         <input
                           type="text"
                           maxLength={16}
-                          value={selectedComp.params?.lcdText ?? "FLUXBENCH 16x2"}
+                          value={selectedComp.params?.lcdText ?? "ARD-BENCH 16x2"}
                           onChange={(e) =>
                             handleUpdateCompParam(selectedComp.id, { lcdText: e.target.value })
                           }

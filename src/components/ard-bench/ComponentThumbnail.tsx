@@ -10,7 +10,7 @@ interface ComponentThumbnailProps {
 }
 
 /**
- * Renders the EXACT same visual silhouette used on the FluxBench Breadboard canvas
+ * Renders the EXACT same visual silhouette used on the ard-bench Breadboard canvas
  * so users recognize every component instantly in the bottom Component Tray and Guide!
  */
 export function ComponentThumbnail({
@@ -421,7 +421,7 @@ export function ComponentThumbnail({
         <g>
           <rect x="-40" y="-22" width="80" height="44" rx="5" fill="#166534" stroke="#4ade80" strokeWidth="1.8" />
           <rect x="-34" y="-15" width="68" height="30" rx="3" fill="#84cc16" stroke="#14532d" strokeWidth="1.2" />
-          <text x="0" y="-3" textAnchor="middle" fill="#14532d" fontSize="7.5" fontWeight="800" fontFamily="monospace">FLUXBENCH</text>
+          <text x="0" y="-3" textAnchor="middle" fill="#14532d" fontSize="7.5" fontWeight="800" fontFamily="monospace">ARD-BENCH</text>
           <text x="0" y="9" textAnchor="middle" fill="#14532d" fontSize="7" fontWeight="700" fontFamily="monospace">16x2 LCD</text>
         </g>
       )}

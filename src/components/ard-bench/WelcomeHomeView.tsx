@@ -11,7 +11,6 @@ import {
   Sun,
   Zap,
 } from "lucide-react";
-import { TutorialVideoCard } from "./TutorialVideoCard";
 
 interface WelcomeHomeViewProps {
   theme: "dark" | "light";
@@ -91,7 +90,7 @@ export function WelcomeHomeView({
             isLight ? "text-slate-600" : "text-slate-300"
           }`}
         >
-          Welcome to <strong>FluxBench</strong> — an electronics playground for curious teens,
+          Welcome to <strong>ard-bench</strong> — an electronics playground for curious teens,
           makers, and engineers. Drop <strong>56+ real components</strong> onto an expandable
           breadboard, connect wires, watch electrons flow live, or follow{" "}
           <strong>21 step-by-step Learning Academy quests</strong>.
@@ -117,31 +116,6 @@ export function WelcomeHomeView({
             <span>Learning Academy (21 Quests)</span>
           </button>
         </div>
-      </section>
-
-      {/* Featured Live Tutorial Video */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2
-              className={`text-xl sm:text-2xl font-extrabold tracking-tight ${
-                isLight ? "text-slate-900" : "text-white"
-              }`}
-            >
-              🎬 Watch First: How to Use FluxBench in 90 Seconds
-            </h2>
-            <p className={`text-sm ${isLight ? "text-slate-600" : "text-slate-400"}`}>
-              Perfect for first-time builders — learn why circuits need wires, how a breadboard
-              connects underneath, and how electricity flows like water.
-            </p>
-          </div>
-        </div>
-
-        <TutorialVideoCard
-          theme={theme}
-          onStartBuilding={onOpenStudio}
-          onOpenAcademy={onOpenAcademy}
-        />
       </section>
 
       {/* Electricity = Water Analogy Quick Guide */}

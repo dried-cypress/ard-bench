@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Eye,
   Lightbulb,
-  PlayCircle,
   Plus,
   RotateCcw,
   RotateCw,
@@ -28,7 +27,6 @@ import type {
 } from "@/lib/sim/types";
 import { BreadboardCanvas } from "./BreadboardCanvas";
 import { ComponentThumbnail } from "./ComponentThumbnail";
-import { TutorialVideoCard } from "./TutorialVideoCard";
 
 export interface AcademyPaletteOption {
   kind: ComponentKind;
@@ -147,7 +145,6 @@ export function LearningAcademyView({
 }: LearningAcademyViewProps) {
   const [subView, setSubView] = useState<"hub" | "quest">("hub");
   const [filter, setFilter] = useState<string>("All");
-  const [showTutorialVideo, setShowTutorialVideo] = useState(true);
   const [codeTab, setCodeTab] = useState<"blocks" | "python">("blocks");
   const [trayTab, setTrayTab] = useState<"course" | "all">("course");
   const [traySearch, setTraySearch] = useState("");
@@ -311,7 +308,7 @@ export function LearningAcademyView({
         <div className="rounded-3xl bg-gradient-to-r from-teal-500 via-sky-500 to-violet-500 p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="space-y-3 max-w-xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur text-xs font-semibold">
-              <span>⚡ FluxBench Hands-On Academy</span>
+              <span>⚡ ard-bench Hands-On Academy</span>
               <span>•</span>
               <span>Build Every Circuit From Scratch</span>
             </div>
@@ -351,30 +348,6 @@ export function LearningAcademyView({
             <span>🍌</span>
             <span>🌱</span>
           </div>
-        </div>
-
-        {/* Getting Started Video Tutorial (Water Analogy, Breadboard & Wiring) */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
-              <PlayCircle className="w-4 h-4 text-teal-600" />
-              <span>Start Here: How to Wire &amp; Use a Breadboard (Water Analogy Video)</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowTutorialVideo((v) => !v)}
-              className="text-xs font-semibold text-teal-700 hover:underline cursor-pointer"
-            >
-              {showTutorialVideo ? "Hide video" : "Show video"}
-            </button>
-          </div>
-          {showTutorialVideo && (
-            <TutorialVideoCard
-              theme="light"
-              compact
-              onStartBuilding={() => startQuest("coin-flashlight-quest")}
-            />
-          )}
         </div>
 
         {/* Filter Pills */}

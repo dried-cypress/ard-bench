@@ -1,5 +1,5 @@
-import { FluxBenchApp } from "@/components/fluxbench/FluxBenchApp";
+import { ArdBenchApp } from "@/components/ard-bench/ArdBenchApp";
 
 export default function HomePage() {
-  return <FluxBenchApp />;
+  return <ArdBenchApp />;
 }

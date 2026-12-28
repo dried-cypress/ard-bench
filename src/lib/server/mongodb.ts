@@ -45,45 +45,44 @@ export interface ProgressDoc {
 
 declare global {
   // eslint-disable-next-line no-var
-  var __fluxbenchMongoPromise: Promise<MongoClient> | undefined;
+  var __ardBenchMongoPromise: Promise<MongoClient> | undefined;
   // eslint-disable-next-line no-var
-  var __fluxbenchIndexesPromise: Promise<void> | undefined;
+  var __ardBenchIndexesPromise: Promise<void> | undefined;
 }
 
 /**
  * Connection string resolution order:
- * 1. FLUXBENCH_MONGODB_URI — injected by the Vercel Marketplace MongoDB Atlas integration
- * 2. MONGODB_URI — manual / self-hosted fallback
+ * Set MONGODB_URI.
  */
 function resolveMongoUri(): string | undefined {
-  return process.env.FLUXBENCH_MONGODB_URI || process.env.MONGODB_URI;
+  return process.env.MONGODB_URI;
 }
 
 function getMongoClientPromise(): Promise<MongoClient> {
   const uri = resolveMongoUri();
   if (!uri) {
     throw new Error(
-      "No MongoDB connection string configured (set FLUXBENCH_MONGODB_URI or MONGODB_URI).",
+      "No MongoDB connection string configured (set MONGODB_URI).",
     );
   }
 
-  if (!globalThis.__fluxbenchMongoPromise) {
+  if (!globalThis.__ardBenchMongoPromise) {
     const client = new MongoClient(uri, {
-      appName: "fluxbench",
+      appName: "ard-bench",
       maxPoolSize: 10,
       serverSelectionTimeoutMS: 6000,
     });
-    globalThis.__fluxbenchMongoPromise = client.connect().catch((err) => {
-      globalThis.__fluxbenchMongoPromise = undefined;
+    globalThis.__ardBenchMongoPromise = client.connect().catch((err) => {
+      globalThis.__ardBenchMongoPromise = undefined;
       throw err;
     });
   }
-  return globalThis.__fluxbenchMongoPromise;
+  return globalThis.__ardBenchMongoPromise;
 }
 
 export async function getDb(): Promise<Db> {
   const client = await getMongoClientPromise();
-  const dbName = process.env.MONGODB_DB || "fluxbench";
+  const dbName = process.env.MONGODB_DB || "ard-bench";
   const db = client.db(dbName);
   await ensureIndexes(db);
   return db;
@@ -91,8 +90,8 @@ export async function getDb(): Promise<Db> {
 
 /** Idempotently creates required indexes once per server instance. */
 function ensureIndexes(db: Db): Promise<void> {
-  if (!globalThis.__fluxbenchIndexesPromise) {
-    globalThis.__fluxbenchIndexesPromise = Promise.all([
+  if (!globalThis.__ardBenchIndexesPromise) {
+    globalThis.__ardBenchIndexesPromise = Promise.all([
       db.collection("users").createIndex({ email: 1 }, { unique: true, name: "email_unique" }),
       db.collection("progress").createIndex({ userId: 1, courseId: 1 }, { unique: true }),
       db.collection("rate_limits").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
@@ -102,11 +101,11 @@ function ensureIndexes(db: Db): Promise<void> {
     ])
       .then(() => undefined)
       .catch((err) => {
-        globalThis.__fluxbenchIndexesPromise = undefined;
-        console.error("[fluxbench] index creation failed", err);
+        globalThis.__ardBenchIndexesPromise = undefined;
+        console.error("[ard-bench] index creation failed", err);
       });
   }
-  return globalThis.__fluxbenchIndexesPromise;
+  return globalThis.__ardBenchIndexesPromise;
 }
 
 export async function getUsersCollection(): Promise<Collection<UserDoc>> {

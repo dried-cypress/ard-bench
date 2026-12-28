@@ -10,7 +10,7 @@ import { ACADEMY_CURRICULUM } from "@/lib/sim/academyCurriculum";
 import { CIRCUIT_PRESETS } from "@/lib/sim/presets";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "FluxBench Admin", robots: { index: false } };
+export const metadata = { title: "ard-bench Admin", robots: { index: false } };
 
 const date = (d?: Date) => (d ? d.toISOString().slice(0, 10) : "–");
 const courseName = (id: string) => CIRCUIT_PRESETS.find((p) => p.id === id)?.name ?? id;
@@ -37,7 +37,7 @@ export default async function AdminPage() {
 
   return (
     <main className="h-screen overflow-auto bg-slate-950 text-slate-100 p-6">
-      <h1 className="text-xl font-bold">FluxBench Admin</h1>
+      <h1 className="text-xl font-bold">ard-bench Admin</h1>
       <p className="text-sm text-slate-400 mb-4">
         {total} accounts, {circuits.reduce((sum, c) => sum + c.n, 0)} saved circuits
         {total > accounts.length ? ` (newest ${accounts.length} shown)` : ""}

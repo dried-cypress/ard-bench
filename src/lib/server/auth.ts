@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 
-export const SESSION_COOKIE_NAME = "fluxbench_session";
+export const SESSION_COOKIE_NAME = "ardbench_session";
 const SESSION_TTL_SEC = 60 * 60 * 24 * 14; // 14 days
 
 export interface SessionUser {

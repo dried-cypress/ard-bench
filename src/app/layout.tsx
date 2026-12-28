@@ -2,24 +2,14 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.fluxbench.org"),
-  title: "FluxBench — Interactive Circuit Simulator & Learning Academy",
+  title: "ard-bench — Interactive Circuit Simulator & Learning Academy",
   description:
     "Interactive browser-based circuit simulator with 56+ components, live MNA physics, oscilloscope, 21 hands-on Learning Academy quests, and MCP v2.0 AI builder.",
-  icons: {
-    icon: [
-      { url: "/favicon.ico", sizes: "any" },
-      { url: "/logo.png", type: "image/png", sizes: "512x512" },
-    ],
-    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
-  },
   openGraph: {
-    title: "FluxBench — Interactive Circuit Simulator & Learning Academy",
+    title: "ard-bench — Interactive Circuit Simulator & Learning Academy",
     description:
       "Build, wire & simulate real circuits in your browser with 56+ components, 21 Learning Academy quests.",
-    url: "https://www.fluxbench.org",
-    siteName: "FluxBench",
-    images: [{ url: "/logo.png", width: 512, height: 512, alt: "FluxBench LED Spark Logo" }],
+    siteName: "ard-bench",
     type: "website",
   },
 };

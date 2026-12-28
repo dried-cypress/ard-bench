@@ -45,7 +45,7 @@ body {
   background-size: 20px 20px;
 }
 
-/* === FluxBench Daylight Lab Theme (Light Mode Overrides) === */
+/* === ard-bench Daylight Lab Theme (Light Mode Overrides) === */
 html[data-theme="light"] .dot-grid {
   background-image: radial-gradient(rgba(15, 23, 42, 0.12) 1px, transparent 1px);
 }

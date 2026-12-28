@@ -1447,7 +1447,7 @@ export function BreadboardCanvas({
               {c.kind === "lcd_16x2" &&
                 (() => {
                   const lit = isSimulating && (st?.litIntensity ?? 0) > 0.2;
-                  const line1 = (lcdTextOverride || c.params?.lcdText || "FLUXBENCH 16x2").slice(0, 14);
+                  const line1 = (lcdTextOverride || c.params?.lcdText || "ARD-BENCH 16x2").slice(0, 14);
                   const line2 = `${telemetry.supplyVoltageV.toFixed(1)}V  ${Math.round(telemetry.totalCurrentA * 1000)}mA`;
                   return (
                     <g>

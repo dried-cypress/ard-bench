@@ -66,7 +66,7 @@ export function AuthModal({ open, initialTab = "login", onClose, onAuthenticated
     <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
       <div className="w-full max-w-md rounded-2xl bg-[#131823] border border-[#2a3346] shadow-2xl p-6 space-y-4 text-slate-100" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold">{tab === "register" ? "Create your FluxBench account" : "Sign in to FluxBench"}</h2>
+          <h2 className="text-base font-bold">{tab === "register" ? "Create your ard-bench account" : "Sign in to ard-bench"}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-white cursor-pointer">
             <X className="w-4 h-4" />
           </button>

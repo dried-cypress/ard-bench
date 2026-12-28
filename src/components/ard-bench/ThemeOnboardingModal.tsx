@@ -36,7 +36,7 @@ export function ThemeOnboardingModal({
         <div className="space-y-1.5 text-center">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 text-xs font-semibold">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Welcome to FluxBench, {userName}!</span>
+            <span>Welcome to ard-bench, {userName}!</span>
           </div>
           <h2 className="text-lg font-extrabold tracking-tight">
             Pick Your Default Workbench Theme
