@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   Eye,
@@ -57,6 +57,8 @@ interface LearningAcademyViewProps {
   onChangeWireColor: (hex: string) => void;
   onStartBlankQuest: (presetId: string) => void;
   onLoadFinishedPreset: (presetId: string) => void;
+  /** Signed-in user to record progress for; null when nothing should be recorded */
+  progressUserId: string | null;
   onAddBlueprintComponent: (blueprint: CircuitComponent) => void;
   onAddGenericKind: (kind: ComponentKind) => void;
   onApplyStepHelper: (
@@ -126,6 +128,7 @@ export function LearningAcademyView({
   onChangeWireColor,
   onStartBlankQuest,
   onLoadFinishedPreset,
+  progressUserId,
   onAddBlueprintComponent,
   onAddGenericKind,
   onApplyStepHelper,
@@ -194,6 +197,15 @@ export function LearningAcademyView({
   );
 
   const completedCount = stepStatuses.filter(Boolean).length;
+  useEffect(() => {
+    if (!progressUserId || completedCount === 0) return;
+    fetch("/api/progress", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ courseId: activeProject.id, stepsDone: completedCount }),
+    }).catch(() => {});
+  }, [progressUserId, activeProject.id, completedCount]);
+
   const pct = Math.round((completedCount / Math.max(1, buildSteps.length)) * 100);
   const activeStepIdx = stepStatuses.findIndex((done) => !done);
   const activeStep = activeStepIdx >= 0 ? buildSteps[activeStepIdx] : null;

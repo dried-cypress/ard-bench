@@ -12,14 +12,9 @@ export interface UserDoc {
   email: string;
   passwordHash: string;
   themePreference?: "dark" | "light" | null;
-  /** Undefined on legacy/demo accounts = treated as verified */
-  emailVerified?: boolean;
-  verifyTokenHash?: string | null;
-  verifyTokenExpiresAt?: Date | null;
-  verifyLastSentAt?: Date | null;
-  resetTokenHash?: string | null;
-  resetTokenExpiresAt?: Date | null;
-  resetLastSentAt?: Date | null;
+  /** Set only by scripts/make-admin.mjs, never through the web API */
+  role?: "admin";
+  lastLoginAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -37,6 +32,14 @@ export interface SimulationDoc {
   firmwarePython: string;
   env?: Partial<EnvironmentState>;
   createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ProgressDoc {
+  userId: string;
+  courseId: string;
+  stepsDone: number;
+  stepsTotal: number;
   updatedAt: Date;
 }
 
@@ -91,19 +94,11 @@ function ensureIndexes(db: Db): Promise<void> {
   if (!globalThis.__fluxbenchIndexesPromise) {
     globalThis.__fluxbenchIndexesPromise = Promise.all([
       db.collection("users").createIndex({ email: 1 }, { unique: true, name: "email_unique" }),
-      db
-        .collection("users")
-        .createIndex({ verifyTokenHash: 1 }, { sparse: true, name: "verifyTokenHash" }),
-      db
-        .collection("users")
-        .createIndex({ resetTokenHash: 1 }, { sparse: true, name: "resetTokenHash" }),
+      db.collection("progress").createIndex({ userId: 1, courseId: 1 }, { unique: true }),
+      db.collection("rate_limits").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
       db
         .collection("simulations")
         .createIndex({ userId: 1, updatedAt: -1 }, { name: "user_updated" }),
-      db
-        .collection("api_keys")
-        .createIndex({ keyHash: 1 }, { unique: true, name: "keyHash_unique" }),
-      db.collection("api_keys").createIndex({ userId: 1 }, { name: "user" }),
     ])
       .then(() => undefined)
       .catch((err) => {
@@ -122,4 +117,9 @@ export async function getUsersCollection(): Promise<Collection<UserDoc>> {
 export async function getSimulationsCollection(): Promise<Collection<SimulationDoc>> {
   const db = await getDb();
   return db.collection<SimulationDoc>("simulations");
+}
+
+export async function getProgressCollection(): Promise<Collection<ProgressDoc>> {
+  const db = await getDb();
+  return db.collection<ProgressDoc>("progress");
 }

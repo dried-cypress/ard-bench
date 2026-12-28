@@ -7,10 +7,14 @@ import {
   verifyPassword,
 } from "@/lib/server/auth";
 import { getUsersCollection } from "@/lib/server/mongodb";
+import { allowAttempt } from "@/lib/server/rateLimit";
 
 export async function POST(req: NextRequest) {
   const startedAt = performance.now();
   try {
+    if (!(await allowAttempt(req, "login", 30, 900))) {
+      return NextResponse.json({ error: "Too many attempts. Try again in 15 minutes." }, { status: 429 });
+    }
     const body = await req.json();
     const email = String(body?.email ?? "").trim().toLowerCase();
     const password = String(body?.password ?? "");
@@ -32,18 +36,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Legacy & demo accounts have emailVerified === undefined and remain allowed.
-    if (doc.emailVerified === false) {
-      metric("auth.login", 1, { outcome: "unverified" });
-      return NextResponse.json(
-        {
-          error: "Please confirm your email address before signing in. Check your inbox for the FluxBench link!",
-          needsVerification: true,
-          email: doc.email,
-        },
-        { status: 403 }
-      );
-    }
+    await users.updateOne({ _id: doc._id }, { $set: { lastLoginAt: new Date() } });
 
     const user = {
       id: doc._id.toHexString(),

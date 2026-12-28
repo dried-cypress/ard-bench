@@ -4,14 +4,6 @@
 
 > **Live Demo:** https://www.fluxbench.org
 
-### Try the Public Demo Login (No Email Confirmation Required)
-
-You can register your own account instantly (no email verification needed) or use the public demo account right away (click **"Use Demo Login"** inside the Sign In modal):
-
-| Field | Value |
-| :--- | :--- |
-| **Email** | `demo@fluxbench.dev` |
-| **Password** | `FluxDemo2026!` |
 
 ---
 
@@ -97,3 +89,9 @@ Open [http://localhost:3000](http://localhost:3000).
 - **Database & Auth:** MongoDB (`users`, `simulations`), Node `crypto.scryptSync` + HMAC-SHA256 HttpOnly sessions, SHA-256 hashed MCP API keys
 - **Audio & Narration:** Web Audio API synthesizer (tones, siren, relay click, continuity beep, dual-tone car horn) + ElevenLabs narrated beginner guide chapters
 - **Deployment & Observability:** Vercel + `@vercel/functions` Custom Metrics
+
+## Accounts and admin
+
+Sign-up needs a name, email and password (stored as a scrypt hash in MongoDB). Email addresses are not verified.
+To make an admin, sign up, then run `node --env-file=.env.local scripts/make-admin.mjs you@example.com` and open `/admin`.
+Learning Academy progress is recorded for signed-in users on quests started from a blank board.

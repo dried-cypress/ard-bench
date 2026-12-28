@@ -211,7 +211,6 @@ export function FluxBenchApp() {
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<"login" | "register">("login");
-  const [resetToken, setResetToken] = useState<string | null>(null);
   const [savedModalOpen, setSavedModalOpen] = useState(false);
   const [activeSimId, setActiveSimId] = useState<string | null>(null);
   const [activeSimName, setActiveSimName] = useState<string>("");
@@ -231,25 +230,6 @@ export function FluxBenchApp() {
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      const verified = params.get("verified");
-      const urlResetToken = params.get("resetToken");
-      if (urlResetToken) {
-        setResetToken(urlResetToken);
-        setAuthModalOpen(true);
-        window.history.replaceState({}, "", window.location.pathname);
-      } else if (verified === "1") {
-        setToast("Email confirmed! Welcome to FluxBench — you're signed in!");
-        window.setTimeout(() => setToast(null), 5000);
-        window.history.replaceState({}, "", window.location.pathname);
-      } else if (verified === "expired") {
-        setToast("Confirmation link expired or invalid. Sign in to resend a fresh link.");
-        window.setTimeout(() => setToast(null), 5500);
-        window.history.replaceState({}, "", window.location.pathname);
-      } else if (verified === "error") {
-        setToast("Could not confirm email right now. Please try again.");
-        window.setTimeout(() => setToast(null), 5000);
-        window.history.replaceState({}, "", window.location.pathname);
-      }
       const view = params.get("view");
       if (
         view === "breadboard" ||
@@ -402,9 +382,12 @@ export function FluxBenchApp() {
     flashToast("Board cleared — press Ctrl+Z anytime to undo");
   }, [components.length, wires.length, pushHistory, flashToast]);
 
+  const [questActive, setQuestActive] = useState(false);
+
   const startBlankQuest = useCallback((newId: string) => {
     const next = CIRCUIT_PRESETS.find((p) => p.id === newId);
     if (!next) return;
+    setQuestActive(true);
     setPresetId(newId);
     setComponents([]);
     setWires([]);
@@ -473,6 +456,7 @@ export function FluxBenchApp() {
   const selectPreset = useCallback((newId: string) => {
     const next = CIRCUIT_PRESETS.find((p) => p.id === newId);
     if (!next) return;
+    setQuestActive(false);
     setPresetId(newId);
     setComponents(
       next.components.map((c) => ({ ...c, params: c.params ? { ...c.params } : undefined }))
@@ -950,6 +934,7 @@ export function FluxBenchApp() {
   };
 
   const handleLoadSavedSimulation = (sim: SavedSimulationItem) => {
+    setQuestActive(false);
     pushHistory();
     if (sim.presetId && CIRCUIT_PRESETS.some((p) => p.id === sim.presetId)) {
       setPresetId(sim.presetId);
@@ -993,12 +978,7 @@ export function FluxBenchApp() {
       <AuthModal
         open={authModalOpen}
         initialTab={authModalTab}
-        resetToken={resetToken}
-        onClearResetToken={() => setResetToken(null)}
-        onClose={() => {
-          setAuthModalOpen(false);
-          setResetToken(null);
-        }}
+        onClose={() => setAuthModalOpen(false)}
         onAuthenticated={(user) => {
           handleAuthSuccess(user);
           flashToast(`Welcome, ${user.name}!`);
@@ -2294,6 +2274,7 @@ export function FluxBenchApp() {
 
         {!showHome && mode === "academy" && (
           <LearningAcademyView
+            progressUserId={questActive ? authUser?.id ?? null : null}
             activeProject={activeProject}
             components={components}
             wires={wires}
