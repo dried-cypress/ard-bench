@@ -1,11 +1,20 @@
 "use client";
 
 import React, { useState } from "react";
+import { Modal } from "./Modal";
 
-const field = "w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-slate-100";
-const button = "rounded-xl px-3 py-2 font-semibold cursor-pointer bg-cyan-400 text-slate-950";
+const field = "w-full rounded-xl bg-[#1c1b19] border border-[#4a4741] px-3 py-2 text-slate-100";
+const button = "rounded-xl px-3 py-2 font-semibold cursor-pointer bg-violet-600 text-white";
 
-export function ProfileForms({ name: initialName, email }: { name: string; email: string }) {
+interface ProfileModalProps {
+  name: string;
+  email: string;
+  onClose: () => void;
+  onRenamed: (name: string) => void;
+  onDeleted: () => void;
+}
+
+export function ProfileModal({ name: initialName, email, onClose, onRenamed, onDeleted }: ProfileModalProps) {
   const [name, setName] = useState(initialName);
   const [currentPassword, setCurrent] = useState("");
   const [newPassword, setNext] = useState("");
@@ -30,14 +39,12 @@ export function ProfileForms({ name: initialName, email }: { name: string; email
   };
 
   return (
-    <main className="keep-dark min-h-screen bg-slate-950 text-slate-100 p-6">
-      <div className="max-w-md mx-auto space-y-6 text-sm">
-        <a href="/" className="text-cyan-300 hover:underline">← Back to the lab</a>
-        <h1 className="text-xl font-bold">Your profile</h1>
+    <Modal title="Your profile" onClose={onClose}>
+      <div className="space-y-6">
         <p className="text-slate-400">{email}</p>
         {message && <p role="status" className="rounded-xl border border-slate-700 px-3 py-2">{message}</p>}
 
-        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); send("PATCH", { name }, "Name updated."); }}>
+        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); send("PATCH", { name }, "Name updated.").then((ok) => ok && onRenamed(name.trim())); }}>
           <h2 className="font-bold">Name</h2>
           <input className={field} aria-label="Name" required minLength={2} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
           <button className={button}>Update name</button>
@@ -64,7 +71,7 @@ export function ProfileForms({ name: initialName, email }: { name: string; email
           onSubmit={async (e) => {
             e.preventDefault();
             if (!window.confirm("Delete your account, saved circuits and progress? This cannot be undone.")) return;
-            if (await send("DELETE", { password: deletePassword }, "Account deleted.")) window.location.assign("/");
+            if (await send("DELETE", { password: deletePassword }, "Account deleted.")) onDeleted();
           }}
         >
           <h2 className="font-bold text-rose-300">Delete my account</h2>
@@ -72,6 +79,6 @@ export function ProfileForms({ name: initialName, email }: { name: string; email
           <button className="rounded-xl px-3 py-2 font-semibold cursor-pointer bg-rose-500 text-white">Delete my account</button>
         </form>
       </div>
-    </main>
+    </Modal>
   );
 }

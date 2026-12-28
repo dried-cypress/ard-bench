@@ -76,7 +76,7 @@ export function SaveDialog({ open, activeSimId, defaultName, circuit, onClose, o
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4" onClick={onClose}>
       <form
-        className="w-full max-w-sm rounded-2xl bg-[#131823] border border-[#2a3346] p-5 space-y-3 text-xs text-slate-100"
+        className="w-full max-w-sm rounded-2xl bg-[#262523] border border-[#4a4741] p-5 space-y-3 text-xs text-slate-100"
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
@@ -84,13 +84,13 @@ export function SaveDialog({ open, activeSimId, defaultName, circuit, onClose, o
         }}
       >
         <h2 className="text-base font-bold">Save circuit</h2>
-        <input className="w-full rounded-xl bg-[#0b0f17] border border-[#262f42] px-3 py-2" aria-label="Circuit name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="w-full rounded-xl bg-[#171614] border border-[#3b3935] px-3 py-2" aria-label="Circuit name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
         {error && <p className="text-rose-300">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={busy} className={`${button} bg-emerald-500 text-slate-950`}>Save</button>
           {activeSimId && (
             <>
-              <button type="button" disabled={busy} className={`${button} bg-[#1b2232]`} onClick={() => save(null)}>Save as new</button>
+              <button type="button" disabled={busy} className={`${button} bg-[#2e2d2a]`} onClick={() => save(null)}>Save as new</button>
               <button
                 type="button"
                 disabled={busy}

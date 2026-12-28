@@ -48,6 +48,8 @@ import type {
   EnvironmentState,
 } from "@/lib/sim/types";
 import { AuthModal, type AuthUser } from "./AuthModal";
+import { AdminModal } from "./AdminModal";
+import { ProfileModal } from "./ProfileModal";
 import { BreadboardCanvas } from "./BreadboardCanvas";
 import { BuildAlongCoach } from "./BuildAlongCoach";
 import { ComponentThumbnail } from "./ComponentThumbnail";
@@ -955,6 +957,8 @@ export function ArdBenchApp() {
     flashToast(`Loaded "${sim.name}" from MongoDB`);
   };
 
+  const [accountModal, setAccountModal] = useState<"profile" | "admin" | null>(null);
+
   const [savedSims, setSavedSims] = useState<SavedSimulationItem[]>([]);
   const refreshSaved = useCallback(() => {
     fetch("/api/simulations")
@@ -991,7 +995,7 @@ export function ArdBenchApp() {
   return (
     <div
       className={`min-h-screen transition-colors ${
-        isAcademySurface ? "bg-slate-50 text-slate-900" : "bg-[#0f1117] text-slate-100"
+        isAcademySurface ? "bg-slate-50 text-slate-900" : "bg-[#1c1b19] text-slate-100"
       }`}
     >
 
@@ -1018,6 +1022,25 @@ export function ArdBenchApp() {
       />
 
       {/* MongoDB Cloud Simulations Library Modal */}
+      {authUser && accountModal === "profile" && (
+        <ProfileModal
+          name={authUser.name}
+          email={authUser.email}
+          onClose={() => setAccountModal(null)}
+          onRenamed={(name) => setAuthUser({ ...authUser, name })}
+          onDeleted={() => {
+            setAccountModal(null);
+            setAuthUser(null);
+            setActiveSimId(null);
+            setActiveSimName("");
+            flashToast("Your account has been deleted");
+          }}
+        />
+      )}
+      {authUser?.isAdmin && accountModal === "admin" && (
+        <AdminModal currentUserId={authUser.id} onClose={() => setAccountModal(null)} />
+      )}
+
       <SaveDialog
         open={savedModalOpen && Boolean(authUser)}
         activeSimId={activeSimId}
@@ -1043,7 +1066,7 @@ export function ArdBenchApp() {
         className={`sticky top-0 z-30 border-b backdrop-blur-md px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 ${
           isAcademySurface
             ? "bg-white/95 border-slate-200"
-            : "bg-[#131720]/95 border-[#262c3a]"
+            : "bg-[#262523]/95 border-[#3b3935]"
         }`}
       >
         {/* Left: Brand & Active Project */}
@@ -1078,7 +1101,7 @@ export function ArdBenchApp() {
             className={`flex items-center gap-1 overflow-x-auto whitespace-nowrap rounded-xl p-1 text-xs border ${
               isAcademySurface
                 ? "bg-slate-100 border-slate-200"
-                : "bg-[#0d1017] border-[#262c3a]"
+                : "bg-[#1f1e1c] border-[#3b3935]"
             }`}
           >
             <button
@@ -1136,7 +1159,7 @@ export function ArdBenchApp() {
             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer ${
               isBrightHeader
                 ? "bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800"
-                : "bg-[#171c28] hover:bg-[#222a3c] border-[#262c3a] text-amber-300"
+                : "bg-[#2e2d2a] hover:bg-[#38362f] border-[#3b3935] text-amber-300"
             }`}
           >
             {isLightMode ? <Moon className="w-3.5 h-3.5 text-slate-700" /> : <Sun className="w-3.5 h-3.5 text-amber-300" />}
@@ -1163,11 +1186,16 @@ export function ArdBenchApp() {
               className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl border text-xs ${
                 isAcademySurface
                   ? "bg-white border-slate-200 text-slate-800"
-                  : "bg-[#171c28] border-[#262c3a] text-slate-200"
+                  : "bg-[#2e2d2a] border-[#3b3935] text-slate-200"
               }`}
             >
               <UserIcon className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <a href="/profile" title="Your profile" className="font-semibold max-w-[90px] truncate hover:underline">{authUser.name}</a>
+              <button type="button" onClick={() => setAccountModal("profile")} title="Your profile" className="font-semibold max-w-[90px] truncate hover:underline cursor-pointer">{authUser.name}</button>
+              {authUser.isAdmin && (
+                <button type="button" onClick={() => setAccountModal("admin")} className="rounded-lg border border-violet-500/50 px-2 py-0.5 font-semibold cursor-pointer hover:bg-violet-500/15">
+                  Admin
+                </button>
+              )}
               <button
                 onClick={handleSignOut}
                 title="Sign Out"
@@ -1215,7 +1243,7 @@ export function ArdBenchApp() {
                   if (saved) handleLoadSavedSimulation(saved);
                   else selectPreset(e.target.value);
                 }}
-                className="max-w-[260px] rounded-xl border border-[#262c3a] bg-[#171c28] px-2 py-1.5 cursor-pointer"
+                className="max-w-[260px] rounded-xl border border-[#3b3935] bg-[#2e2d2a] px-2 py-1.5 cursor-pointer"
               >
                 {authUser && (
                   <optgroup label="Saved">
@@ -1254,7 +1282,7 @@ export function ArdBenchApp() {
               className={`rounded-xl border px-2 py-1.5 font-mono text-[11px] cursor-pointer ${
                 isAcademySurface
                   ? "bg-white border-slate-200 text-slate-700"
-                  : "bg-[#171c28] border-[#262c3a] text-cyan-300"
+                  : "bg-[#2e2d2a] border-[#3b3935] text-cyan-300"
               }`}
             >
               <option value={0.1}>0.1x Slow-Mo</option>
@@ -1269,7 +1297,7 @@ export function ArdBenchApp() {
               className={`p-1.5 rounded-xl border cursor-pointer ${
                 isAcademySurface
                   ? "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
-                  : "bg-[#171c28] border-[#262c3a] text-slate-300 hover:text-white"
+                  : "bg-[#2e2d2a] border-[#3b3935] text-slate-300 hover:text-white"
               }`}
             >
               <SkipForward className="w-4 h-4" />
@@ -1283,7 +1311,7 @@ export function ArdBenchApp() {
                   ? "bg-cyan-500/20 border-cyan-500/40 text-cyan-400"
                   : isAcademySurface
                   ? "bg-white border-slate-200 text-slate-500"
-                  : "bg-[#171c28] border-[#262c3a] text-slate-400"
+                  : "bg-[#2e2d2a] border-[#3b3935] text-slate-400"
               }`}
             >
               {env.soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
@@ -1296,7 +1324,7 @@ export function ArdBenchApp() {
               className={`p-1.5 rounded-xl border disabled:opacity-35 cursor-pointer ${
                 isAcademySurface
                   ? "bg-white border-slate-200 text-slate-700"
-                  : "bg-[#171c28] border-[#262c3a] text-slate-300"
+                  : "bg-[#2e2d2a] border-[#3b3935] text-slate-300"
               }`}
             >
               <Undo2 className="w-4 h-4" />
@@ -1309,7 +1337,7 @@ export function ArdBenchApp() {
               className={`p-1.5 rounded-xl border disabled:opacity-35 cursor-pointer ${
                 isAcademySurface
                   ? "bg-white border-slate-200 text-slate-700"
-                  : "bg-[#171c28] border-[#262c3a] text-slate-300"
+                  : "bg-[#2e2d2a] border-[#3b3935] text-slate-300"
               }`}
             >
               <Redo2 className="w-4 h-4" />
@@ -1335,7 +1363,7 @@ export function ArdBenchApp() {
               className={`p-1.5 rounded-xl border cursor-pointer ${
                 isAcademySurface
                   ? "bg-white border-slate-200 text-slate-700"
-                  : "bg-[#171c28] border-[#262c3a] text-slate-300"
+                  : "bg-[#2e2d2a] border-[#3b3935] text-slate-300"
               }`}
             >
               <Download className="w-4 h-4" />
@@ -1350,7 +1378,7 @@ export function ArdBenchApp() {
               className={`p-1.5 rounded-xl border cursor-pointer ${
                 isAcademySurface
                   ? "bg-white border-slate-200 text-slate-700"
-                  : "bg-[#171c28] border-[#262c3a] text-slate-300"
+                  : "bg-[#2e2d2a] border-[#3b3935] text-slate-300"
               }`}
             >
               <RotateCcw className="w-4 h-4" />
@@ -1385,7 +1413,7 @@ export function ArdBenchApp() {
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border cursor-pointer ${
                     showCurrentFlow
                       ? "bg-cyan-500/20 border-cyan-400/50 text-cyan-300"
-                      : "bg-[#141821] border-[#262c3a] text-slate-400"
+                      : "bg-[#262523] border-[#3b3935] text-slate-400"
                   }`}
                 >
                   <Zap className="w-3 h-3" /> Current Flow
@@ -1395,7 +1423,7 @@ export function ArdBenchApp() {
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border cursor-pointer ${
                     showThermal
                       ? "bg-amber-500/20 border-amber-400/50 text-amber-300"
-                      : "bg-[#141821] border-[#262c3a] text-slate-400"
+                      : "bg-[#262523] border-[#3b3935] text-slate-400"
                   }`}
                 >
                   <Flame className="w-3 h-3" /> Thermal
@@ -1405,7 +1433,7 @@ export function ArdBenchApp() {
                   className={`px-2.5 py-1 rounded-full border cursor-pointer ${
                     showVoltages
                       ? "bg-emerald-500/20 border-emerald-400/50 text-emerald-300"
-                      : "bg-[#141821] border-[#262c3a] text-slate-400"
+                      : "bg-[#262523] border-[#3b3935] text-slate-400"
                   }`}
                 >
                   Voltages
@@ -1415,7 +1443,7 @@ export function ArdBenchApp() {
                   className={`px-2.5 py-1 rounded-full border cursor-pointer ${
                     showProbes
                       ? "bg-sky-500/20 border-sky-400/50 text-sky-300"
-                      : "bg-[#141821] border-[#262c3a] text-slate-400"
+                      : "bg-[#262523] border-[#3b3935] text-slate-400"
                   }`}
                 >
                   Probes
@@ -1426,7 +1454,7 @@ export function ArdBenchApp() {
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border cursor-pointer ${
                     wireMode
                       ? "bg-amber-500 text-slate-950 border-amber-400 font-semibold"
-                      : "bg-[#141821] border-[#262c3a] text-slate-300"
+                      : "bg-[#262523] border-[#3b3935] text-slate-300"
                   }`}
                 >
                   <Waypoints className="w-3 h-3" />
@@ -1438,7 +1466,7 @@ export function ArdBenchApp() {
                   className={`px-2.5 py-1 rounded-full border cursor-pointer ${
                     orthogonalWires
                       ? "bg-cyan-500/20 border-cyan-400/50 text-cyan-300 font-semibold"
-                      : "bg-[#141821] border-[#262c3a] text-slate-400"
+                      : "bg-[#262523] border-[#3b3935] text-slate-400"
                   }`}
                 >
                   90° Wires
@@ -1449,7 +1477,7 @@ export function ArdBenchApp() {
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border cursor-pointer ${
                     showMultimeter
                       ? "bg-amber-500 text-slate-950 border-amber-400 font-semibold"
-                      : "bg-[#141821] border-[#262c3a] text-slate-300 hover:border-amber-500/40"
+                      : "bg-[#262523] border-[#3b3935] text-slate-300 hover:border-amber-500/40"
                   }`}
                 >
                   <Gauge className="w-3 h-3" />
@@ -1461,7 +1489,7 @@ export function ArdBenchApp() {
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border cursor-pointer ${
                     showBuildAlong
                       ? "bg-violet-500 text-white border-violet-400 font-semibold"
-                      : "bg-[#141821] border-[#262c3a] text-violet-300 hover:border-violet-400/50"
+                      : "bg-[#262523] border-[#3b3935] text-violet-300 hover:border-violet-400/50"
                   }`}
                 >
                   <Sparkles className="w-3 h-3" />
@@ -1483,7 +1511,7 @@ export function ArdBenchApp() {
                 </button>
 
                 {/* Wire Color Swatches */}
-                <div className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#141821] border border-[#262c3a]">
+                <div className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#262523] border border-[#3b3935]">
                   {WIRE_COLORS.map((wc) => (
                     <button
                       key={wc.hex}
@@ -1582,7 +1610,7 @@ export function ArdBenchApp() {
               </div>
 
               {/* Right Sidebar: Virtual Multimeter (if active) + Live Property Inspector & Knowledge Card */}
-              <aside className="lg:col-span-3 rounded-2xl bg-[#141821] border border-[#262c3a] p-3.5 flex flex-col justify-between gap-3">
+              <aside className="lg:col-span-3 rounded-2xl bg-[#262523] border border-[#3b3935] p-3.5 flex flex-col justify-between gap-3">
                 {showMultimeter && (
                   <MultimeterPanel
                     components={components}
@@ -1597,9 +1625,9 @@ export function ArdBenchApp() {
                 )}
                 {selectedComp ? (
                   <div className="space-y-3 text-xs">
-                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#232938]">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#3b3935]">
                       <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-11 h-9 rounded-lg bg-[#0a0d13] border border-[#232938] flex items-center justify-center shrink-0">
+                        <div className="w-11 h-9 rounded-lg bg-[#171614] border border-[#3b3935] flex items-center justify-center shrink-0">
                           <ComponentThumbnail
                             kind={selectedComp.kind}
                             ledColor={selectedComp.params?.ledColor}
@@ -1911,7 +1939,7 @@ export function ArdBenchApp() {
                                 className={`py-1 rounded border cursor-pointer ${
                                   selectedComp.params?.lastKey === k
                                     ? "bg-cyan-500 text-slate-950 border-cyan-400 font-bold"
-                                    : "bg-[#0d1017] text-slate-200 border-[#262c3a] hover:border-cyan-400/50"
+                                    : "bg-[#1f1e1c] text-slate-200 border-[#3b3935] hover:border-cyan-400/50"
                                 }`}
                               >
                                 {k}
@@ -1932,7 +1960,7 @@ export function ArdBenchApp() {
                           onChange={(e) =>
                             handleUpdateCompParam(selectedComp.id, { lcdText: e.target.value })
                           }
-                          className="w-full rounded-lg bg-[#0d1017] border border-[#262c3a] px-2 py-1 text-xs text-lime-300 focus:outline-none focus:border-lime-400"
+                          className="w-full rounded-lg bg-[#1f1e1c] border border-[#3b3935] px-2 py-1 text-xs text-lime-300 focus:outline-none focus:border-lime-400"
                         />
                       </label>
                     )}
@@ -1948,7 +1976,7 @@ export function ArdBenchApp() {
                               className={`px-2 py-1 rounded-md border capitalize cursor-pointer ${
                                 (selectedComp.params?.matrixPattern ?? "smile") === pat
                                   ? "bg-rose-500 text-white border-rose-400 font-bold"
-                                  : "bg-[#0d1017] text-slate-300 border-[#262c3a]"
+                                  : "bg-[#1f1e1c] text-slate-300 border-[#3b3935]"
                               }`}
                             >
                               {pat}
@@ -2000,7 +2028,7 @@ export function ArdBenchApp() {
                               className={`py-1 rounded-md border font-semibold cursor-pointer ${
                                 (selectedComp.params?.delayMode ?? "on_delay") === mId
                                   ? "bg-amber-500 text-slate-950 border-amber-400"
-                                  : "bg-[#0d1017] text-slate-300 border-[#262c3a]"
+                                  : "bg-[#1f1e1c] text-slate-300 border-[#3b3935]"
                               }`}
                             >
                               {mLabel}
@@ -2059,7 +2087,7 @@ export function ArdBenchApp() {
                                 className={`py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
                                   bit
                                     ? "bg-emerald-500 text-slate-950 border-emerald-400"
-                                    : "bg-[#0d1017] text-slate-400 border-[#262c3a]"
+                                    : "bg-[#1f1e1c] text-slate-400 border-[#3b3935]"
                                 }`}
                               >
                                 S{idx + 1}:{bit ? "1" : "0"}
@@ -2098,19 +2126,19 @@ export function ArdBenchApp() {
                     {/* Live Electrical Telemetry */}
                     {telemetry.componentStats[selectedComp.id] && (
                       <div className="grid grid-cols-3 gap-1.5 font-mono text-[11px]">
-                        <div className="rounded-lg bg-[#0d1017] border border-[#232938] p-1.5 text-center">
+                        <div className="rounded-lg bg-[#1f1e1c] border border-[#3b3935] p-1.5 text-center">
                           <div className="text-[9px] text-slate-500">VOLT</div>
                           <div className="text-cyan-300 font-bold">
                             {telemetry.componentStats[selectedComp.id].nodeVPos.toFixed(2)}V
                           </div>
                         </div>
-                        <div className="rounded-lg bg-[#0d1017] border border-[#232938] p-1.5 text-center">
+                        <div className="rounded-lg bg-[#1f1e1c] border border-[#3b3935] p-1.5 text-center">
                           <div className="text-[9px] text-slate-500">CURR</div>
                           <div className="text-emerald-300 font-bold">
                             {(telemetry.componentStats[selectedComp.id].currentA * 1000).toFixed(1)}mA
                           </div>
                         </div>
-                        <div className="rounded-lg bg-[#0d1017] border border-[#232938] p-1.5 text-center">
+                        <div className="rounded-lg bg-[#1f1e1c] border border-[#3b3935] p-1.5 text-center">
                           <div className="text-[9px] text-slate-500">TEMP</div>
                           <div className="text-amber-300 font-bold">
                             {telemetry.componentStats[selectedComp.id].tempC.toFixed(0)}°C
@@ -2121,7 +2149,7 @@ export function ArdBenchApp() {
 
                     {/* WAY 2: Inline Component Knowledge Card + Link to Voiceover Animation */}
                     {selectedCompInfo && (
-                      <div className="rounded-xl bg-[#0d111a] border border-violet-500/35 p-3 space-y-2">
+                      <div className="rounded-xl bg-[#1f1e1c] border border-violet-500/35 p-3 space-y-2">
                         <div className="flex items-center gap-1.5 text-[11px] font-semibold text-violet-300">
                           <BookOpen className="w-3.5 h-3.5" />
                           <span>What does this do?</span>
@@ -2161,7 +2189,7 @@ export function ArdBenchApp() {
                 ) : (
                   <div className="space-y-3 text-xs">
 
-                    <div className="rounded-xl bg-[#0d1017] border border-[#232938] p-3 space-y-1.5 text-[11px] text-slate-400">
+                    <div className="rounded-xl bg-[#1f1e1c] border border-[#3b3935] p-3 space-y-1.5 text-[11px] text-slate-400">
                       <div className="font-semibold text-slate-200">Quick Shortcuts</div>
                       <div>• Drag parts onto holes to auto-plug</div>
                       <div>• Click any pin or rail socket to wire</div>
@@ -2174,10 +2202,10 @@ export function ArdBenchApp() {
             </div>
 
             {/* SPACIOUS BOTTOM DOCK: Full-Width Visual Component Library OR Live Oscilloscope */}
-            <section className="rounded-2xl bg-[#141821] border border-[#262c3a] p-3.5 space-y-3">
+            <section className="rounded-2xl bg-[#262523] border border-[#3b3935] p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 {/* Dock Mode Switcher */}
-                <div className="inline-flex rounded-xl bg-[#0d1017] border border-[#262c3a] p-1 text-xs">
+                <div className="inline-flex rounded-xl bg-[#1f1e1c] border border-[#3b3935] p-1 text-xs">
                   <button
                     onClick={() => setBottomDockTab("components")}
                     className={`px-3 py-1 rounded-lg font-semibold transition cursor-pointer ${
@@ -2211,7 +2239,7 @@ export function ArdBenchApp() {
                             className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
                               paletteCat === cat
                                 ? "bg-cyan-500 text-slate-950 font-bold"
-                                : "bg-[#0d1017] text-slate-300 border border-[#232938] hover:border-slate-500"
+                                : "bg-[#1f1e1c] text-slate-300 border border-[#3b3935] hover:border-slate-500"
                             }`}
                           >
                             {cat}
@@ -2224,7 +2252,7 @@ export function ArdBenchApp() {
                       value={paletteSearch}
                       onChange={(e) => setPaletteSearch(e.target.value)}
                       placeholder={`Search ${PALETTE_ITEMS.length} parts (555, relay, lcd, solar, pico...)`}
-                      className="w-full sm:w-64 rounded-xl bg-[#0d1017] border border-[#262c3a] px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                      className="w-full sm:w-64 rounded-xl bg-[#1f1e1c] border border-[#3b3935] px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
                     />
                   </div>
                 )}
@@ -2236,7 +2264,7 @@ export function ArdBenchApp() {
                     <div
                       key={`${item.kind}-${item.label}`}
                       onClick={() => handleAddComponent(item)}
-                      className="group relative rounded-xl bg-[#0d111a] hover:bg-[#171f30] border border-[#232a3b] hover:border-cyan-400/55 p-2.5 flex flex-col items-center justify-between gap-1.5 transition cursor-pointer"
+                      className="group relative rounded-xl bg-[#1f1e1c] hover:bg-[#2e2d2a] border border-[#3b3935] hover:border-cyan-400/55 p-2.5 flex flex-col items-center justify-between gap-1.5 transition cursor-pointer"
                     >
                       {/* Top-right "?" What does this do? button */}
 

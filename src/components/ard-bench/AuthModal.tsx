@@ -7,6 +7,7 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
+  isAdmin?: boolean;
   themePreference?: "dark" | "light" | null;
 }
 
@@ -60,11 +61,11 @@ export function AuthModal({ open, initialTab = "login", onClose, onAuthenticated
   };
 
   const field =
-    "w-full rounded-xl bg-[#0b0f17] border border-[#262f42] px-3 py-2 text-slate-100 focus:outline-none focus:border-cyan-400";
+    "w-full rounded-xl bg-[#171614] border border-[#3b3935] px-3 py-2 text-slate-100 focus:outline-none focus:border-cyan-400";
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="w-full max-w-md rounded-2xl bg-[#131823] border border-[#2a3346] shadow-2xl p-6 space-y-4 text-slate-100" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-md rounded-2xl bg-[#262523] border border-[#4a4741] shadow-2xl p-6 space-y-4 text-slate-100" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold">{tab === "register" ? "Create your ard-bench account" : "Sign in to ard-bench"}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-white cursor-pointer">

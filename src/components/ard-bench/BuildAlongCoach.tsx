@@ -94,7 +94,7 @@ export function BuildAlongCoach({
     prevDoneCountRef.current = doneCount;
   }, [doneCount, soundEnabled]);
   return (
-    <div className="rounded-2xl bg-gradient-to-br from-[#141927] to-[#111520] border border-violet-500/45 p-3.5 shadow-xl space-y-3">
+    <div className="rounded-2xl bg-gradient-to-br from-[#262523] to-[#262523] border border-violet-500/45 p-3.5 shadow-xl space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-violet-400" />
@@ -105,7 +105,7 @@ export function BuildAlongCoach({
         <div className="flex items-center gap-1.5 text-[11px]">
           <button
             onClick={onClearBoard}
-            className="px-2 py-1 rounded-lg bg-[#1a2133] hover:bg-[#232d45] text-slate-300 border border-[#2c3650] cursor-pointer"
+            className="px-2 py-1 rounded-lg bg-[#2e2d2a] hover:bg-[#38362f] text-slate-300 border border-[#4a4741] cursor-pointer"
             title="Start with a fresh blank breadboard"
           >
             Start Blank
@@ -140,7 +140,7 @@ export function BuildAlongCoach({
                   ? "bg-emerald-500/10 border-emerald-500/35"
                   : isCurrent
                   ? "bg-violet-500/15 border-violet-400/60"
-                  : "bg-[#0d1017] border-[#232938] opacity-75"
+                  : "bg-[#1f1e1c] border-[#3b3935] opacity-75"
               }`}
             >
               <div className="flex items-start gap-1.5">

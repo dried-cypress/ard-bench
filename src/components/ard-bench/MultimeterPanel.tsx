@@ -211,7 +211,7 @@ export function MultimeterPanel({
   }, [dmmMode, deltaV, redReading, blackReading, probedStat, probedComp, sameNet, telemetry.totalCurrentA]);
 
   return (
-    <div className="rounded-2xl bg-[#111722] border-2 border-amber-500/50 p-3 shadow-2xl space-y-2.5">
+    <div className="rounded-2xl bg-[#262523] border-2 border-amber-500/50 p-3 shadow-2xl space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-black text-[10px] font-mono">
@@ -223,14 +223,14 @@ export function MultimeterPanel({
           <button
             onClick={onResetProbes}
             title="Reset Probe Positions"
-            className="p-1 rounded-lg bg-[#1a2232] hover:bg-[#243046] text-slate-300 cursor-pointer"
+            className="p-1 rounded-lg bg-[#2e2d2a] hover:bg-[#38362f] text-slate-300 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={onClose}
             title="Hide Multimeter"
-            className="p-1 rounded-lg bg-[#1a2232] hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 cursor-pointer"
+            className="p-1 rounded-lg bg-[#2e2d2a] hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -238,7 +238,7 @@ export function MultimeterPanel({
       </div>
 
       {/* Backlit LCD Display */}
-      <div className="keep-dark rounded-xl bg-[#091214] border border-emerald-500/35 px-3 py-2 font-mono">
+      <div className="keep-dark rounded-xl bg-[#171614] border border-emerald-500/35 px-3 py-2 font-mono">
         <div className="flex items-baseline justify-between gap-2">
           <span className={`text-2xl font-black tracking-tight ${readout.tone}`}>
             {readout.value}
@@ -264,7 +264,7 @@ export function MultimeterPanel({
             className={`py-1 rounded-lg border font-bold transition cursor-pointer ${
               dmmMode === id
                 ? "bg-amber-500 text-slate-950 border-amber-400"
-                : "bg-[#0d1017] text-slate-300 border-[#262c3a] hover:border-slate-500"
+                : "bg-[#1f1e1c] text-slate-300 border-[#3b3935] hover:border-slate-500"
             }`}
           >
             {label}

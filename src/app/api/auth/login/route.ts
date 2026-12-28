@@ -43,6 +43,7 @@ export async function POST(req: NextRequest) {
       name: doc.name,
       email: doc.email,
       themePreference: doc.themePreference ?? null,
+        isAdmin: doc.role === "admin",
     };
     const token = createSessionToken({ id: user.id, name: user.name, email: user.email }, doc.sessionVersion);
 

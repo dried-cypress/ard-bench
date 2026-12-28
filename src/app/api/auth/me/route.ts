@@ -20,6 +20,7 @@ export async function GET() {
             name: doc.name,
             email: doc.email,
             themePreference: doc.themePreference ?? null,
+        isAdmin: doc.role === "admin",
           },
         });
       }

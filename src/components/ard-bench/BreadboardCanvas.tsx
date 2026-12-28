@@ -361,7 +361,7 @@ export function BreadboardCanvas({
       className={`relative w-full h-full rounded-2xl border overflow-hidden select-none ${
         kidsTheme
           ? "bg-slate-50 border-slate-200 dot-grid-light"
-          : "bg-[#0d1017] border-[#262c3a] dot-grid"
+          : "bg-[#1f1e1c] border-[#3b3935] dot-grid"
       }`}
     >
       {/* Top-Right Canvas Zoom, Pan, Expand/Shrink Breadboard & Grid Controls */}
@@ -369,7 +369,7 @@ export function BreadboardCanvas({
         className={`absolute top-2.5 right-2.5 z-10 flex flex-wrap items-center gap-1 px-2 py-1 rounded-xl border text-[11px] font-mono backdrop-blur ${
           kidsTheme
             ? "bg-white/95 border-slate-200 text-slate-700 shadow-sm"
-            : "bg-[#111520]/90 border-[#262c3a] text-slate-300"
+            : "bg-[#262523]/90 border-[#3b3935] text-slate-300"
         }`}
       >
         {/* Breadboard Size (Shrink / Expand Columns) */}
@@ -462,7 +462,7 @@ export function BreadboardCanvas({
       {/* Empty Blank Board Guide Overlay (only when no guided step ghosts are showing) */}
       {components.length === 0 && guideGhosts.length === 0 && (
         <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-          <div className="rounded-2xl bg-[#111520]/90 border border-cyan-500/35 px-5 py-3.5 text-center backdrop-blur shadow-xl max-w-md space-y-1">
+          <div className="rounded-2xl bg-[#262523]/90 border border-cyan-500/35 px-5 py-3.5 text-center backdrop-blur shadow-xl max-w-md space-y-1">
             <div className="text-sm font-semibold text-cyan-300">Clean Breadboard Ready</div>
             <p className="text-xs text-slate-300">
               Click any <strong>Battery</strong> (AA, CR2032, LiPo, 9V) and components in the bottom
@@ -487,7 +487,7 @@ export function BreadboardCanvas({
 
       {/* Thermal Scale Legend */}
       {showThermal && (
-        <div className="absolute left-3 top-1/2 -translate-y-1/2 z-10 flex flex-col items-center gap-1.5 px-2 py-3 rounded-xl bg-[#111520]/90 border border-[#2a3142] backdrop-blur text-[10px] font-mono text-slate-300">
+        <div className="absolute left-3 top-1/2 -translate-y-1/2 z-10 flex flex-col items-center gap-1.5 px-2 py-3 rounded-xl bg-[#262523]/90 border border-[#4a4741] backdrop-blur text-[10px] font-mono text-slate-300">
           <span className="text-[9px] text-slate-400">°C</span>
           <span>100°</span>
           <div

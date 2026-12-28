@@ -43,6 +43,7 @@ export async function PATCH(req: NextRequest) {
         name: updated.name,
         email: updated.email,
         themePreference: updated.themePreference ?? themePreference,
+        isAdmin: updated.role === "admin",
       },
     });
   } catch {

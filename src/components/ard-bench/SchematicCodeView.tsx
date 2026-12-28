@@ -114,7 +114,7 @@ export function SchematicCodeView({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
       {/* Left Half: Bi-Directional Synchronized SPICE Schematic */}
-      <section className="lg:col-span-6 rounded-2xl bg-[#141821] border border-[#262c3a] p-3.5 flex flex-col gap-3">
+      <section className="lg:col-span-6 rounded-2xl bg-[#262523] border border-[#3b3935] p-3.5 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div>
             <span className="font-semibold text-slate-100">Synchronized SPICE Schematic</span>
@@ -125,7 +125,7 @@ export function SchematicCodeView({
           </span>
         </div>
 
-        <div className="rounded-xl bg-[#0b0e14] border border-[#232938] dot-grid overflow-hidden flex-1">
+        <div className="rounded-xl bg-[#171614] border border-[#3b3935] dot-grid overflow-hidden flex-1">
           <svg viewBox="0 0 640 380" className="w-full h-full min-h-[360px]">
             {/* Orthogonal Schematic Nets */}
             {wires.map((w) => {
@@ -377,9 +377,9 @@ export function SchematicCodeView({
 
       {/* Right Half: Code Editor + Breakpoint Debugger + MCU Live State & Serial Plotter */}
       <section className="lg:col-span-6 flex flex-col gap-3">
-        <div className="rounded-2xl bg-[#141821] border border-[#262c3a] p-3.5 space-y-2.5">
+        <div className="rounded-2xl bg-[#262523] border border-[#3b3935] p-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="inline-flex rounded-lg bg-[#0d1017] border border-[#262c3a] p-0.5 font-mono">
+            <div className="inline-flex rounded-lg bg-[#1f1e1c] border border-[#3b3935] p-0.5 font-mono">
               <button
                 onClick={() => onChangeLang("cpp")}
                 className={`px-2.5 py-1 rounded-md cursor-pointer ${
@@ -410,7 +410,7 @@ export function SchematicCodeView({
               </span>
               <button
                 onClick={handleStep}
-                className="px-2 py-1 rounded-lg bg-[#1d2433] hover:bg-[#273145] border border-[#2f394e] text-slate-200 cursor-pointer"
+                className="px-2 py-1 rounded-lg bg-[#2e2d2a] hover:bg-[#4a4741] border border-[#4a4741] text-slate-200 cursor-pointer"
               >
                 Step Over
               </button>
@@ -436,7 +436,7 @@ export function SchematicCodeView({
             </span>
             <button
               onClick={() => setEditMode((m) => !m)}
-              className="px-2.5 py-1 rounded-lg bg-[#1b2232] hover:bg-[#253048] border border-[#2f3b54] text-cyan-300 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[#2e2d2a] hover:bg-[#4a4741] border border-[#4a4741] text-cyan-300 cursor-pointer"
             >
               {editMode ? "View Breakpoints" : "Edit Live Code"}
             </button>
@@ -451,7 +451,7 @@ export function SchematicCodeView({
                 }
                 rows={10}
                 spellCheck={false}
-                className="w-full rounded-xl bg-[#0a0d13] border border-cyan-500/35 p-3 font-mono text-xs text-slate-100 leading-relaxed focus:outline-none focus:border-cyan-400"
+                className="w-full rounded-xl bg-[#171614] border border-cyan-500/35 p-3 font-mono text-xs text-slate-100 leading-relaxed focus:outline-none focus:border-cyan-400"
               />
               <div className="text-[10px] font-mono text-slate-400">
                 Live Interpreter: try changing <code className="text-cyan-300">analogWrite(pin, 200)</code>,{" "}
@@ -460,7 +460,7 @@ export function SchematicCodeView({
               </div>
             </div>
           ) : (
-            <div className="rounded-xl bg-[#0a0d13] border border-[#232938] p-2.5 font-mono text-xs overflow-x-auto space-y-0.5">
+            <div className="rounded-xl bg-[#171614] border border-[#3b3935] p-2.5 font-mono text-xs overflow-x-auto space-y-0.5">
               {codeLines.map((line, i) => {
                 const ln = i + 1;
                 const hasBp = breakpointLine === ln;
@@ -489,7 +489,7 @@ export function SchematicCodeView({
         </div>
 
         {/* Live MCU Pin State Inspector + Real Scrolling Serial Plotter */}
-        <div className="rounded-2xl bg-[#141821] border border-[#262c3a] p-3.5 space-y-3">
+        <div className="rounded-2xl bg-[#262523] border border-[#3b3935] p-3.5 space-y-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-slate-100">MCU Live State &amp; Serial Plotter</span>
             <span className="font-mono text-slate-400">Click pin to highlight net</span>
@@ -505,7 +505,7 @@ export function SchematicCodeView({
                   className={`rounded-xl p-2 space-y-1 text-left border transition cursor-pointer ${
                     active
                       ? "bg-cyan-500/15 border-cyan-400/60"
-                      : "bg-[#0d1017] border-[#262c3a] hover:border-slate-600"
+                      : "bg-[#1f1e1c] border-[#3b3935] hover:border-slate-600"
                   }`}
                 >
                   <div className="flex items-center justify-between text-[10px] text-slate-400">
@@ -526,15 +526,15 @@ export function SchematicCodeView({
 
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
             <div className="sm:col-span-5 grid grid-cols-1 gap-1.5 text-xs font-mono">
-              <div className="rounded-lg bg-[#0d1017] border border-[#262c3a] px-2.5 py-1.5 flex justify-between">
+              <div className="rounded-lg bg-[#1f1e1c] border border-[#3b3935] px-2.5 py-1.5 flex justify-between">
                 <span className="text-slate-400">tempC</span>
                 <span className="text-amber-300 font-semibold">{env.ambientTempC.toFixed(1)} °C</span>
               </div>
-              <div className="rounded-lg bg-[#0d1017] border border-[#262c3a] px-2.5 py-1.5 flex justify-between">
+              <div className="rounded-lg bg-[#1f1e1c] border border-[#3b3935] px-2.5 py-1.5 flex justify-between">
                 <span className="text-slate-400">supplyV</span>
                 <span className="text-cyan-300 font-semibold">{telemetry.supplyVoltageV.toFixed(2)} V</span>
               </div>
-              <div className="rounded-lg bg-[#0d1017] border border-[#262c3a] px-2.5 py-1.5 flex justify-between">
+              <div className="rounded-lg bg-[#1f1e1c] border border-[#3b3935] px-2.5 py-1.5 flex justify-between">
                 <span className="text-slate-400">draw</span>
                 <span className="text-emerald-300 font-semibold">
                   {(telemetry.totalCurrentA * 1000).toFixed(1)} mA
@@ -542,7 +542,7 @@ export function SchematicCodeView({
               </div>
             </div>
 
-            <div className="sm:col-span-7 rounded-xl bg-[#0a0d13] border border-[#232938] p-2 space-y-1">
+            <div className="sm:col-span-7 rounded-xl bg-[#171614] border border-[#3b3935] p-2 space-y-1">
               <canvas ref={plotterRef} className="w-full block" style={{ height: "74px" }} />
               <div className="flex justify-between text-[10px] font-mono text-slate-400">
                 <span className="text-cyan-400">● PWM Output</span>

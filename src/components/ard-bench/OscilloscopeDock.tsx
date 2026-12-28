@@ -135,7 +135,7 @@ export function OscilloscopeDock({
   }, [telemetry, timeDivMs, voltsDiv, showFft, channels]);
 
   return (
-    <div className="rounded-2xl bg-[#141821] border border-[#262c3a] p-3 text-slate-200 space-y-2.5">
+    <div className="rounded-2xl bg-[#262523] border border-[#3b3935] p-3 text-slate-200 space-y-2.5">
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2">
@@ -160,7 +160,7 @@ export function OscilloscopeDock({
             className={`px-2 py-0.5 rounded-md border cursor-pointer ${
               channels.ch1
                 ? "bg-cyan-500/15 border-cyan-400/50 text-cyan-300"
-                : "border-[#262c3a] text-slate-500"
+                : "border-[#3b3935] text-slate-500"
             }`}
           >
             CH1 PWM
@@ -170,7 +170,7 @@ export function OscilloscopeDock({
             className={`px-2 py-0.5 rounded-md border cursor-pointer ${
               channels.ch2
                 ? "bg-amber-500/15 border-amber-400/50 text-amber-300"
-                : "border-[#262c3a] text-slate-500"
+                : "border-[#3b3935] text-slate-500"
             }`}
           >
             CH2 V_cap
@@ -180,7 +180,7 @@ export function OscilloscopeDock({
             className={`px-2 py-0.5 rounded-md border cursor-pointer ${
               channels.ch3
                 ? "bg-emerald-500/15 border-emerald-400/50 text-emerald-300"
-                : "border-[#262c3a] text-slate-500"
+                : "border-[#3b3935] text-slate-500"
             }`}
           >
             CH3 I_load
@@ -190,7 +190,7 @@ export function OscilloscopeDock({
             className={`px-2 py-0.5 rounded-md border cursor-pointer ${
               channels.logic
                 ? "bg-fuchsia-500/15 border-fuchsia-400/50 text-fuchsia-300"
-                : "border-[#262c3a] text-slate-500"
+                : "border-[#3b3935] text-slate-500"
             }`}
           >
             I2C Logic
@@ -200,7 +200,7 @@ export function OscilloscopeDock({
             className={`px-2 py-0.5 rounded-md border cursor-pointer ${
               showFft
                 ? "bg-violet-500/20 border-violet-400/60 text-violet-300"
-                : "border-[#262c3a] text-slate-400"
+                : "border-[#3b3935] text-slate-400"
             }`}
           >
             FFT
@@ -210,7 +210,7 @@ export function OscilloscopeDock({
 
       {/* Main Scope Display + Right Controls */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        <div className="lg:col-span-9 relative rounded-xl bg-[#0a0d13] border border-[#232938] overflow-hidden">
+        <div className="lg:col-span-9 relative rounded-xl bg-[#171614] border border-[#3b3935] overflow-hidden">
           <canvas ref={canvasRef} className="w-full block" style={{ height: "148px" }} />
           {/* Decoded I2C Bus Badges */}
           {!showFft && channels.logic && (
@@ -228,7 +228,7 @@ export function OscilloscopeDock({
         </div>
 
         {/* Digital Knobs & Live Metrics */}
-        <div className="lg:col-span-3 rounded-xl bg-[#0f131b] border border-[#232938] p-2.5 flex flex-col justify-between gap-2 text-xs font-mono">
+        <div className="lg:col-span-3 rounded-xl bg-[#1c1b19] border border-[#3b3935] p-2.5 flex flex-col justify-between gap-2 text-xs font-mono">
           <div className="space-y-1.5">
             <label className="flex items-center justify-between text-[11px] text-slate-400">
               <span>Time/Div</span>
@@ -257,7 +257,7 @@ export function OscilloscopeDock({
               className="w-full accent-amber-400 cursor-pointer"
             />
           </div>
-          <div className="grid grid-cols-3 gap-1 pt-1 border-t border-[#232938] text-[10px]">
+          <div className="grid grid-cols-3 gap-1 pt-1 border-t border-[#3b3935] text-[10px]">
             <div>
               <div className="text-slate-500">Freq</div>
               <div className="text-slate-100">{(pwmFreqHz / 1000).toFixed(2)}k</div>

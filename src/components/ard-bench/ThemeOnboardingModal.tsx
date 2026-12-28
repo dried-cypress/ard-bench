@@ -32,7 +32,7 @@ export function ThemeOnboardingModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-lg rounded-3xl bg-[#131823] border border-[#2a3346] shadow-2xl p-6 space-y-5 text-slate-100">
+      <div className="w-full max-w-lg rounded-3xl bg-[#262523] border border-[#4a4741] shadow-2xl p-6 space-y-5 text-slate-100">
         <div className="space-y-1.5 text-center">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 text-xs font-semibold">
             <Sparkles className="w-3.5 h-3.5" />
@@ -54,8 +54,8 @@ export function ThemeOnboardingModal({
             onClick={() => setPicked("dark")}
             className={`group text-left rounded-2xl p-4 border-2 transition cursor-pointer space-y-3 ${
               picked === "dark"
-                ? "border-cyan-400 ring-2 ring-cyan-400/30 bg-[#0d111a]"
-                : "border-[#262f42] hover:border-slate-500 bg-[#0d111a]"
+                ? "border-cyan-400 ring-2 ring-cyan-400/30 bg-[#1f1e1c]"
+                : "border-[#3b3935] hover:border-slate-500 bg-[#1f1e1c]"
             }`}
           >
             {/* Mini Preview */}
@@ -98,7 +98,7 @@ export function ThemeOnboardingModal({
             className={`group text-left rounded-2xl p-4 border-2 transition cursor-pointer space-y-3 ${
               picked === "light"
                 ? "border-amber-400 ring-2 ring-amber-400/30 bg-white text-slate-900"
-                : "border-[#262f42] hover:border-slate-500 bg-slate-50 text-slate-900"
+                : "border-[#3b3935] hover:border-slate-500 bg-slate-50 text-slate-900"
             }`}
           >
             {/* Mini Preview */}
