@@ -3,7 +3,7 @@
 Browser-based electronics simulator with a breadboard, schematic view and Learning Academy.
 Built with Next.js, TypeScript and MongoDB.
 
-Based on FluxBench by whitelex (https://github.com/whitelex/fluxbench).
+Based on FluxBench by whitelex (https://github.com/whitelex/fluxbench | https://www.fluxbench.org).
 
 ## Run it
 
