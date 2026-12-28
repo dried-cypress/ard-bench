@@ -954,7 +954,7 @@ export function ArdBenchApp() {
     flashToast(`Loaded "${sim.name}" from MongoDB`);
   };
 
-  const isAcademySurface = mode === "academy";
+  const isAcademySurface = !showHome && mode === "academy";
   const isLightMode = theme === "light";
   const isBrightHeader = isAcademySurface || isLightMode;
   const filteredPalette = PALETTE_ITEMS.filter((p) => {
@@ -1130,114 +1130,8 @@ export function ArdBenchApp() {
           </nav>
         </div>
 
-        {/* Right: Simulation Transport + Audio + Clear/Undo/Export */}
+        {/* Right: Theme, Cloud Saves & Account */}
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <button
-            onClick={() => setIsSimulating((s) => !s)}
-            title="Play/Pause (Space)"
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition cursor-pointer ${
-              isSimulating
-                ? "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
-                : "bg-amber-500 hover:bg-amber-400 text-slate-950"
-            }`}
-          >
-            {isSimulating ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            <span>{isSimulating ? "Simulating" : "Simulate"}</span>
-          </button>
-
-          <button
-            onClick={() => setSimClockSec((t) => t + 0.025)}
-            title="Single Step Simulation"
-            className={`p-1.5 rounded-xl border cursor-pointer ${
-              isAcademySurface
-                ? "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
-                : "bg-[#171c28] border-[#262c3a] text-slate-300 hover:text-white"
-            }`}
-          >
-            <SkipForward className="w-4 h-4" />
-          </button>
-
-          <button
-            onClick={() => setEnv((e) => ({ ...e, soundEnabled: !e.soundEnabled }))}
-            title="Toggle Buzzer Audio"
-            className={`p-1.5 rounded-xl border cursor-pointer ${
-              env.soundEnabled
-                ? "bg-cyan-500/20 border-cyan-500/40 text-cyan-400"
-                : isAcademySurface
-                ? "bg-white border-slate-200 text-slate-500"
-                : "bg-[#171c28] border-[#262c3a] text-slate-400"
-            }`}
-          >
-            {env.soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-          </button>
-
-          <button
-            onClick={handleUndo}
-            disabled={past.length === 0}
-            title="Undo (Ctrl+Z)"
-            className={`p-1.5 rounded-xl border disabled:opacity-35 cursor-pointer ${
-              isAcademySurface
-                ? "bg-white border-slate-200 text-slate-700"
-                : "bg-[#171c28] border-[#262c3a] text-slate-300"
-            }`}
-          >
-            <Undo2 className="w-4 h-4" />
-          </button>
-
-          <button
-            onClick={handleRedo}
-            disabled={future.length === 0}
-            title="Redo (Ctrl+Y)"
-            className={`p-1.5 rounded-xl border disabled:opacity-35 cursor-pointer ${
-              isAcademySurface
-                ? "bg-white border-slate-200 text-slate-700"
-                : "bg-[#171c28] border-[#262c3a] text-slate-300"
-            }`}
-          >
-            <Redo2 className="w-4 h-4" />
-          </button>
-
-          <button
-            onClick={handleClearBoard}
-            disabled={components.length === 0}
-            title="Clear Entire Board (Undoable)"
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-medium disabled:opacity-35 transition cursor-pointer ${
-              isAcademySurface
-                ? "bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700"
-                : "bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/35 text-rose-300"
-            }`}
-          >
-            <Eraser className="w-3.5 h-3.5" />
-            <span>Clear</span>
-          </button>
-
-          <button
-            onClick={handleExportProjectJson}
-            title="Export Circuit JSON"
-            className={`p-1.5 rounded-xl border cursor-pointer ${
-              isAcademySurface
-                ? "bg-white border-slate-200 text-slate-700"
-                : "bg-[#171c28] border-[#262c3a] text-slate-300"
-            }`}
-          >
-            <Download className="w-4 h-4" />
-          </button>
-
-          <button
-            onClick={() => {
-              selectPreset(presetId);
-              flashToast("Circuit restored to preset");
-            }}
-            title="Reset Preset"
-            className={`p-1.5 rounded-xl border cursor-pointer ${
-              isAcademySurface
-                ? "bg-white border-slate-200 text-slate-700"
-                : "bg-[#171c28] border-[#262c3a] text-slate-300"
-            }`}
-          >
-            <RotateCcw className="w-4 h-4" />
-          </button>
-
           <button
             onClick={handleToggleTheme}
             title={isLightMode ? "Switch to Dark Mode" : "Switch to Light Mode"}
@@ -1299,20 +1193,6 @@ export function ArdBenchApp() {
             </button>
           )}
 
-          <select
-            value={simSpeed}
-            onChange={(e) => setSimSpeed(Number(e.target.value))}
-            className={`rounded-xl border px-2 py-1.5 font-mono text-[11px] cursor-pointer ${
-              isAcademySurface
-                ? "bg-white border-slate-200 text-slate-700"
-                : "bg-[#171c28] border-[#262c3a] text-cyan-300"
-            }`}
-          >
-            <option value={0.1}>0.1x Slow-Mo</option>
-            <option value={0.5}>0.5x Half</option>
-            <option value={1.0}>1.0x Realtime</option>
-            <option value={2.0}>2.0x Fast</option>
-          </select>
         </div>
       </header>
 
@@ -1324,6 +1204,131 @@ export function ArdBenchApp() {
 
       {/* Main Content Area */}
       <main className="max-w-[1480px] mx-auto p-3 sm:p-5 space-y-4">
+        {!showHome && (mode === "breadboard" || mode === "schematic") && (
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <button
+              onClick={() => setIsSimulating((s) => !s)}
+              title="Play/Pause (Space)"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition cursor-pointer ${
+                isSimulating
+                  ? "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
+                  : "bg-amber-500 hover:bg-amber-400 text-slate-950"
+              }`}
+            >
+              {isSimulating ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{isSimulating ? "Simulating" : "Simulate"}</span>
+            </button>
+
+            <select
+              aria-label="Simulation speed"
+              value={simSpeed}
+              onChange={(e) => setSimSpeed(Number(e.target.value))}
+              className={`rounded-xl border px-2 py-1.5 font-mono text-[11px] cursor-pointer ${
+                isAcademySurface
+                  ? "bg-white border-slate-200 text-slate-700"
+                  : "bg-[#171c28] border-[#262c3a] text-cyan-300"
+              }`}
+            >
+              <option value={0.1}>0.1x Slow-Mo</option>
+              <option value={0.5}>0.5x Half</option>
+              <option value={1.0}>1.0x Realtime</option>
+              <option value={2.0}>2.0x Fast</option>
+            </select>
+
+            <button
+              onClick={() => setSimClockSec((t) => t + 0.025)}
+              title="Single Step Simulation"
+              className={`p-1.5 rounded-xl border cursor-pointer ${
+                isAcademySurface
+                  ? "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
+                  : "bg-[#171c28] border-[#262c3a] text-slate-300 hover:text-white"
+              }`}
+            >
+              <SkipForward className="w-4 h-4" />
+            </button>
+
+            <button
+              onClick={() => setEnv((e) => ({ ...e, soundEnabled: !e.soundEnabled }))}
+              title="Toggle Buzzer Audio"
+              className={`p-1.5 rounded-xl border cursor-pointer ${
+                env.soundEnabled
+                  ? "bg-cyan-500/20 border-cyan-500/40 text-cyan-400"
+                  : isAcademySurface
+                  ? "bg-white border-slate-200 text-slate-500"
+                  : "bg-[#171c28] border-[#262c3a] text-slate-400"
+              }`}
+            >
+              {env.soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+
+            <button
+              onClick={handleUndo}
+              disabled={past.length === 0}
+              title="Undo (Ctrl+Z)"
+              className={`p-1.5 rounded-xl border disabled:opacity-35 cursor-pointer ${
+                isAcademySurface
+                  ? "bg-white border-slate-200 text-slate-700"
+                  : "bg-[#171c28] border-[#262c3a] text-slate-300"
+              }`}
+            >
+              <Undo2 className="w-4 h-4" />
+            </button>
+
+            <button
+              onClick={handleRedo}
+              disabled={future.length === 0}
+              title="Redo (Ctrl+Y)"
+              className={`p-1.5 rounded-xl border disabled:opacity-35 cursor-pointer ${
+                isAcademySurface
+                  ? "bg-white border-slate-200 text-slate-700"
+                  : "bg-[#171c28] border-[#262c3a] text-slate-300"
+              }`}
+            >
+              <Redo2 className="w-4 h-4" />
+            </button>
+
+            <button
+              onClick={handleClearBoard}
+              disabled={components.length === 0}
+              title="Clear Entire Board (Undoable)"
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-medium disabled:opacity-35 transition cursor-pointer ${
+                isAcademySurface
+                  ? "bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700"
+                  : "bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/35 text-rose-300"
+              }`}
+            >
+              <Eraser className="w-3.5 h-3.5" />
+              <span>Clear</span>
+            </button>
+
+            <button
+              onClick={handleExportProjectJson}
+              title="Export Circuit JSON"
+              className={`p-1.5 rounded-xl border cursor-pointer ${
+                isAcademySurface
+                  ? "bg-white border-slate-200 text-slate-700"
+                  : "bg-[#171c28] border-[#262c3a] text-slate-300"
+              }`}
+            >
+              <Download className="w-4 h-4" />
+            </button>
+
+            <button
+              onClick={() => {
+                selectPreset(presetId);
+                flashToast("Circuit restored to preset");
+              }}
+              title="Reset Preset"
+              className={`p-1.5 rounded-xl border cursor-pointer ${
+                isAcademySurface
+                  ? "bg-white border-slate-200 text-slate-700"
+                  : "bg-[#171c28] border-[#262c3a] text-slate-300"
+              }`}
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+          </div>
+        )}
         {showHome && (
           <WelcomeHomeView
             theme={theme}
